@@ -21,28 +21,39 @@ async function main() {
 
 
   const module = device.createShaderModule({
-    label: 'init shader',
+    label: 'rgb triangle shader',
     code: /* wgsl */`
-      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32) -> @builtin(position) vec4f {
+      struct VertexShaderOutput{
+        @builtin(position) position : vec4f,
+        @location(0) color : vec4f,
+      }
+
+      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32) -> VertexShaderOutput {
         let pos = array(
           vec2f(0.0, 0.5),
           vec2f(-0.5, -0.5),
           vec2f(0.5, -0.5),
-          vec2f(1.0, 0.5),
-          vec2f(0.5, -0.5),
-          vec2f(1.5, -0.5)
         );
-        return vec4f(pos[VertexIndex], 0.0, 1.0);
+        let color = array(
+          vec4f(1.0, 0.0, 0.0, 1.0),
+          vec4f(0.0, 1.0, 0.0, 1.0),
+          vec4f(0.0, 0.0, 1.0, 1.0),
+        );
+
+        var output : VertexShaderOutput;
+        output.position = vec4f(pos[VertexIndex], 0.0, 1.0);
+        output.color = color[VertexIndex];
+        return output;
       }
 
-      @fragment fn fs() -> @location(0) vec4f {
-        return vec4f(1.0, 0.0, 0.0, 1.0);
+      @fragment fn fs(fsInput: VertexShaderOutput) -> @location(0) vec4f {
+        return fsInput.color;
       }
     `,
   });
 
   const pipeline = device.createRenderPipeline({
-    label: 'init pipeline',
+    label: 'rgb triangle pipeline',
     layout: 'auto',
     vertex: {
       module,
@@ -80,7 +91,7 @@ async function main() {
 
     const pass = encoder.beginRenderPass(renderPassDescriptor);
     pass.setPipeline(pipeline);
-    pass.draw(6);
+    pass.draw(3);
     pass.end();
 
     const commandBuffer = encoder.finish();
