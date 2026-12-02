@@ -28,26 +28,40 @@ async function main() {
   const module = device.createShaderModule({
     label: 'triangle shader with uniforms',
     code: /* wgsl */`
-      struct OurStruct{
+      struct StaticStruct{
         color: vec4f,
-        scale: vec2f,
         offset: vec2f,
       }
+      struct DynamicStruct{
+        scale: vec2f,
+      }
 
-      @group(0) @binding(0) var<uniform> ourStruct: OurStruct;
+      @group(0) @binding(0) var<storage, read> staticStructs: array<StaticStruct>;
+      @group(0) @binding(1) var<storage, read> dynamicStructs: array<DynamicStruct>;
 
-      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32) -> @builtin(position) vec4f{
+      struct VSOutput{
+        @builtin(position) position: vec4f,
+        @location(0) color: vec4f,
+      }
+
+      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32, @builtin(instance_index) InstanceIndex : u32) -> VSOutput{
         let pos = array(
           vec2f(0.0, 0.5),
           vec2f(-0.5, -0.5),
           vec2f(0.5, -0.5),
         );
 
-        return vec4f(pos[VertexIndex] * ourStruct.scale + ourStruct.offset, 0.0, 1.0);
+        let staticStruct = staticStructs[InstanceIndex];
+        let dynamicStruct = dynamicStructs[InstanceIndex];
+
+        var output: VSOutput;
+        output.position = vec4f(pos[VertexIndex] * dynamicStruct.scale + staticStruct.offset, 0.0, 1.0);
+        output.color = staticStruct.color;
+        return output;
       }
 
-      @fragment fn fs() -> @location(0) vec4f {
-        return ourStruct.color;
+      @fragment fn fs(output: VSOutput) -> @location(0) vec4f {
+        return output.color;
       }
     `,
   });
@@ -70,63 +84,72 @@ async function main() {
     },
   });
 
-  const uniformBufferSize = 4 * 4 + 2 * 4 + 2 * 4; // OurStruct 的大小
+  const kNumObjects = 100;
+  const objectInfos: { scale: number}[] = [];
 
-  const uniformBuffer = device.createBuffer({
-    label: 'uniform for triangle',
-    size: uniformBufferSize,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  const staticUnitSize = 4 * 4 + 2 * 4 + 8; // StaticStruct 的大小
+  const dynamicUnitSize = 2 * 4;
+
+  const kColorOffset = 0;
+  const kOffsetOffset = 4;
+  const kScaleOffset = 0;
+
+  const staticStorageBufferSize = staticUnitSize * kNumObjects;
+  const dynamicStorageBufferSize = dynamicUnitSize * kNumObjects;
+
+  const staticStorageBuffer = device.createBuffer({
+    label: 'static storage buffer',
+    size: staticStorageBufferSize,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+  const dynamicStorageBuffer = device.createBuffer({
+    label: 'dynamic storage buffer',
+    size: dynamicStorageBufferSize,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+  
+  {
+    const staticStorageValues = new Float32Array(staticStorageBufferSize / 4);
+    for(let i = 0; i < kNumObjects; ++i){
+      const staticOffset = i * (staticUnitSize / 4);
+      staticStorageValues.set([rand(), rand(), rand(), 1], staticOffset + kColorOffset);
+      staticStorageValues.set([rand(-0.9, 0.9), rand(-0.9, 0.9)], staticOffset + kOffsetOffset);
+      objectInfos.push({ scale: rand(0.2, 0.5) });
+    }
+
+    device.queue.writeBuffer(staticStorageBuffer, 0, staticStorageValues);
+  }
+
+  const storageValues = new Float32Array(dynamicStorageBufferSize / 4);
+  const bindGroup = device.createBindGroup({
+    label: 'bind group for objects',
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      {
+        binding: 0,
+        resource: {
+          buffer: staticStorageBuffer,
+        },
+      },
+      {
+        binding: 1,
+        resource: {
+          buffer: dynamicStorageBuffer,
+        },
+      },
+    ],
   });
 
-  const uniformValues = new Float32Array(uniformBufferSize / 4);
-  const kColorOffset = 0;
-  const kScaleOffset = 4;
-  const kOffsetOffset = 6;
-
-  const kNumObjects = 100;
-  const objectInfos: {
-    scale: number;
-    uniformBuffer: GPUBuffer;
-    uniformValues: Float32Array;
-    bindGroup: GPUBindGroup;
-  }[] = [];
-  
-  for(let i = 0; i < kNumObjects; i++){
-    const uniformBuffer = device.createBuffer({
-      label: `uniform for triangle ${i}`,
-      size: uniformBufferSize,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-
-    const uniformValues = new Float32Array(uniformBufferSize / 4);
-    uniformValues.set([rand(), rand(), rand(), 1.0], kColorOffset);
-    uniformValues.set([rand(-0.9, 0.9), rand(-0.9, 0.9)], kOffsetOffset);
-
-    const bindGroup = device.createBindGroup({
-      label: `triangle bind group ${i}`,
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        {
-          binding: 0,
-          resource: {
-            buffer: uniformBuffer,
-          },
-        },
-      ],
-    });
-
-    objectInfos.push({
-      scale: rand(0.2, 0.5),
-      uniformBuffer: uniformBuffer,
-      uniformValues: uniformValues,
-      bindGroup: bindGroup,
-    });
-  }
 
   function render(){
     const aspect = canvas!.width / canvas!.height;
-    uniformValues.set([0.5 / aspect, 0.5], kScaleOffset);
-    device!.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+    
+    objectInfos.forEach(({scale}, ndx) => {
+      const offset = ndx * (dynamicUnitSize / 4);
+      storageValues.set([scale / aspect, scale], offset + kScaleOffset);
+    });
+
+    device!.queue.writeBuffer(dynamicStorageBuffer, 0, storageValues);
 
     const renderPassDescriptor: GPURenderPassDescriptor = {
       label: 'basic canvas render pass',
@@ -140,22 +163,14 @@ async function main() {
       ],
     };
 
-    const encoder = device!.createCommandEncoder(
-      {
-        label: 'our render'
-      }
-    );
-
+    const encoder = device!.createCommandEncoder({
+      label: 'our render'
+    });
     const pass = encoder.beginRenderPass(renderPassDescriptor);
-    pass.setPipeline(pipeline);
-    
-    for(const { scale, uniformBuffer, uniformValues, bindGroup } of objectInfos){
-      uniformValues.set([scale / aspect, scale], kScaleOffset);
-      device!.queue.writeBuffer(uniformBuffer, 0, uniformValues);
-      pass.setBindGroup(0, bindGroup);
-      pass.draw(3);
-    }
 
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.draw(3, kNumObjects);
     pass.end();
 
     const commandBuffer = encoder.finish();
