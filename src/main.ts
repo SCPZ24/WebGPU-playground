@@ -1,3 +1,8 @@
+
+import { rand } from './utils';
+
+
+
 async function main() {
   const adapter = await navigator.gpu?.requestAdapter();
   const device = await adapter?.requestDevice();
@@ -21,33 +26,28 @@ async function main() {
 
 
   const module = device.createShaderModule({
-    label: 'rgb triangle shader',
+    label: 'triangle shader with uniforms',
     code: /* wgsl */`
-      struct VertexShaderOutput{
-        @builtin(position) position : vec4f,
-        @location(0) color : vec4f,
+      struct OurStruct{
+        color: vec4f,
+        scale: vec2f,
+        offset: vec2f,
       }
 
-      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32) -> VertexShaderOutput {
+      @group(0) @binding(0) var<uniform> ourStruct: OurStruct;
+
+      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32) -> @builtin(position) vec4f{
         let pos = array(
           vec2f(0.0, 0.5),
           vec2f(-0.5, -0.5),
           vec2f(0.5, -0.5),
         );
-        let color = array(
-          vec4f(1.0, 0.0, 0.0, 1.0),
-          vec4f(0.0, 1.0, 0.0, 1.0),
-          vec4f(0.0, 0.0, 1.0, 1.0),
-        );
 
-        var output : VertexShaderOutput;
-        output.position = vec4f(pos[VertexIndex], 0.0, 1.0);
-        output.color = color[VertexIndex];
-        return output;
+        return vec4f(pos[VertexIndex] * ourStruct.scale + ourStruct.offset, 0.0, 1.0);
       }
 
-      @fragment fn fs(fsInput: VertexShaderOutput) -> @location(0) vec4f {
-        return fsInput.color;
+      @fragment fn fs() -> @location(0) vec4f {
+        return ourStruct.color;
       }
     `,
   });
@@ -70,7 +70,64 @@ async function main() {
     },
   });
 
+  const uniformBufferSize = 4 * 4 + 2 * 4 + 2 * 4; // OurStruct 的大小
+
+  const uniformBuffer = device.createBuffer({
+    label: 'uniform for triangle',
+    size: uniformBufferSize,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
+  const uniformValues = new Float32Array(uniformBufferSize / 4);
+  const kColorOffset = 0;
+  const kScaleOffset = 4;
+  const kOffsetOffset = 6;
+
+  const kNumObjects = 100;
+  const objectInfos: {
+    scale: number;
+    uniformBuffer: GPUBuffer;
+    uniformValues: Float32Array;
+    bindGroup: GPUBindGroup;
+  }[] = [];
+  
+  for(let i = 0; i < kNumObjects; i++){
+    const uniformBuffer = device.createBuffer({
+      label: `uniform for triangle ${i}`,
+      size: uniformBufferSize,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+
+    const uniformValues = new Float32Array(uniformBufferSize / 4);
+    uniformValues.set([rand(), rand(), rand(), 1.0], kColorOffset);
+    uniformValues.set([rand(-0.9, 0.9), rand(-0.9, 0.9)], kOffsetOffset);
+
+    const bindGroup = device.createBindGroup({
+      label: `triangle bind group ${i}`,
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        {
+          binding: 0,
+          resource: {
+            buffer: uniformBuffer,
+          },
+        },
+      ],
+    });
+
+    objectInfos.push({
+      scale: rand(0.2, 0.5),
+      uniformBuffer: uniformBuffer,
+      uniformValues: uniformValues,
+      bindGroup: bindGroup,
+    });
+  }
+
   function render(){
+    const aspect = canvas!.width / canvas!.height;
+    uniformValues.set([0.5 / aspect, 0.5], kScaleOffset);
+    device!.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+
     const renderPassDescriptor: GPURenderPassDescriptor = {
       label: 'basic canvas render pass',
       colorAttachments: [
@@ -91,7 +148,14 @@ async function main() {
 
     const pass = encoder.beginRenderPass(renderPassDescriptor);
     pass.setPipeline(pipeline);
-    pass.draw(3);
+    
+    for(const { scale, uniformBuffer, uniformValues, bindGroup } of objectInfos){
+      uniformValues.set([scale / aspect, scale], kScaleOffset);
+      device!.queue.writeBuffer(uniformBuffer, 0, uniformValues);
+      pass.setBindGroup(0, bindGroup);
+      pass.draw(3);
+    }
+
     pass.end();
 
     const commandBuffer = encoder.finish();
