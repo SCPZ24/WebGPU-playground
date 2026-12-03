@@ -28,35 +28,22 @@ async function main() {
   const module = device.createShaderModule({
     label: 'triangle shader with uniforms',
     code: /* wgsl */`
-      struct StaticStruct{
-        color: vec4f,
-        offset: vec2f,
-      }
-      struct DynamicStruct{
-        scale: vec2f,
-      }
-
-      @group(0) @binding(0) var<storage, read> staticStructs: array<StaticStruct>;
-      @group(0) @binding(1) var<storage, read> dynamicStructs: array<DynamicStruct>;
-
+      struct Vertex{
+        @location(0) position: vec2f,
+        @location(1) color: vec4f,
+        @location(2) offset: vec2f,
+        @location(3) scale: vec2f,
+      };
+    
       struct VSOutput{
         @builtin(position) position: vec4f,
         @location(0) color: vec4f,
       }
 
-      @vertex fn vs(@builtin(vertex_index) VertexIndex : u32, @builtin(instance_index) InstanceIndex : u32) -> VSOutput{
-        let pos = array(
-          vec2f(0.0, 0.5),
-          vec2f(-0.5, -0.5),
-          vec2f(0.5, -0.5),
-        );
-
-        let staticStruct = staticStructs[InstanceIndex];
-        let dynamicStruct = dynamicStructs[InstanceIndex];
-
+      @vertex fn vs(vert: Vertex) -> VSOutput{
         var output: VSOutput;
-        output.position = vec4f(pos[VertexIndex] * dynamicStruct.scale + staticStruct.offset, 0.0, 1.0);
-        output.color = staticStruct.color;
+        output.position = vec4f(vert.position * vert.scale + vert.offset, 0.0, 1.0);
+        output.color = vert.color;
         return output;
       }
 
@@ -67,11 +54,50 @@ async function main() {
   });
 
   const pipeline = device.createRenderPipeline({
-    label: 'rgb triangle pipeline',
+    label: 'vertex buffer pipeline',
     layout: 'auto',
     vertex: {
       module,
       entryPoint: 'vs',
+      buffers: [
+        {
+          arrayStride: 2 * 4,
+          attributes: [
+            {
+              shaderLocation: 0,
+              offset: 0,
+              format: 'float32x2',
+            },
+          ],
+        },
+        {
+          arrayStride: 6 * 4,
+          stepMode: 'instance',
+          attributes: [
+            {
+              shaderLocation: 1,
+              offset: 0,
+              format: 'float32x4',
+            },
+            {
+              shaderLocation: 2,
+              offset: 4 * 4,
+              format: 'float32x2',
+            },
+          ],
+        },
+        {
+          arrayStride: 2 * 4,
+          stepMode: 'instance',
+          attributes: [
+            {
+              shaderLocation: 3,
+              offset: 0,
+              format: 'float32x2',
+            },
+          ],
+        }
+      ],
     },
     fragment: {
       module,
@@ -84,61 +110,56 @@ async function main() {
     },
   });
 
-  const kNumObjects = 100;
-  const objectInfos: { scale: number}[] = [];
+  const vertexData = new Float32Array([
+    0.0, 0.5,
+    -0.5, -0.5,
+    0.5, -0.5,
+  ]);
+  const vertexBuffer = device.createBuffer({
+    label: 'vertex buffer',
+    size: vertexData.byteLength,
+    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(vertexBuffer, 0, vertexData);
 
-  const staticUnitSize = 4 * 4 + 2 * 4 + 8; // StaticStruct 的大小
+  const kNumObjects = 100;
+  const objectInfos: { scale: number }[] = [];
+
+  const staticUnitSize = 4 * 4 + 2 * 4;
   const dynamicUnitSize = 2 * 4;
 
   const kColorOffset = 0;
+
   const kOffsetOffset = 4;
   const kScaleOffset = 0;
 
-  const staticStorageBufferSize = staticUnitSize * kNumObjects;
-  const dynamicStorageBufferSize = dynamicUnitSize * kNumObjects;
+  const staticVertexBufferSize = staticUnitSize * kNumObjects;
+  const dynamicVertexBufferSize = dynamicUnitSize * kNumObjects;
 
   const staticStorageBuffer = device.createBuffer({
     label: 'static storage buffer',
-    size: staticStorageBufferSize,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    size: staticVertexBufferSize,
+    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
   });
   const dynamicStorageBuffer = device.createBuffer({
     label: 'dynamic storage buffer',
-    size: dynamicStorageBufferSize,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    size: dynamicVertexBufferSize,
+    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
   });
   
   {
-    const staticStorageValues = new Float32Array(staticStorageBufferSize / 4);
+    const staticVertexValues = new Float32Array(staticVertexBufferSize / 4);
     for(let i = 0; i < kNumObjects; ++i){
       const staticOffset = i * (staticUnitSize / 4);
-      staticStorageValues.set([rand(), rand(), rand(), 1], staticOffset + kColorOffset);
-      staticStorageValues.set([rand(-0.9, 0.9), rand(-0.9, 0.9)], staticOffset + kOffsetOffset);
+      staticVertexValues.set([rand(), rand(), rand(), 1], staticOffset + kColorOffset);
+      staticVertexValues.set([rand(-0.9, 0.9), rand(-0.9, 0.9)], staticOffset + kOffsetOffset);
       objectInfos.push({ scale: rand(0.2, 0.5) });
     }
 
-    device.queue.writeBuffer(staticStorageBuffer, 0, staticStorageValues);
+    device.queue.writeBuffer(staticStorageBuffer, 0, staticVertexValues);
   }
 
-  const storageValues = new Float32Array(dynamicStorageBufferSize / 4);
-  const bindGroup = device.createBindGroup({
-    label: 'bind group for objects',
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      {
-        binding: 0,
-        resource: {
-          buffer: staticStorageBuffer,
-        },
-      },
-      {
-        binding: 1,
-        resource: {
-          buffer: dynamicStorageBuffer,
-        },
-      },
-    ],
-  });
+  const dynamicVertexValues = new Float32Array(dynamicVertexBufferSize / 4);
 
 
   function render(){
@@ -146,10 +167,10 @@ async function main() {
     
     objectInfos.forEach(({scale}, ndx) => {
       const offset = ndx * (dynamicUnitSize / 4);
-      storageValues.set([scale / aspect, scale], offset + kScaleOffset);
+      dynamicVertexValues.set([scale / aspect, scale], offset + kScaleOffset);
     });
 
-    device!.queue.writeBuffer(dynamicStorageBuffer, 0, storageValues);
+    device!.queue.writeBuffer(dynamicStorageBuffer, 0, dynamicVertexValues);
 
     const renderPassDescriptor: GPURenderPassDescriptor = {
       label: 'basic canvas render pass',
@@ -169,7 +190,11 @@ async function main() {
     const pass = encoder.beginRenderPass(renderPassDescriptor);
 
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bindGroup);
+    
+    pass.setVertexBuffer(0, vertexBuffer);
+    pass.setVertexBuffer(1, staticStorageBuffer);
+    pass.setVertexBuffer(2, dynamicStorageBuffer);
+
     pass.draw(3, kNumObjects);
     pass.end();
 
