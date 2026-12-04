@@ -1,0 +1,113 @@
+#pragma once
+
+#include <cmath>
+#include <iostream>
+
+class vec3{
+private:
+    double elements[3];
+public:
+    vec3(): elements{0, 0, 0} {}
+    vec3(double e0, double e1, double e2): elements{e0, e1, e2} {}
+
+    vec3 operator-() const{
+        return {-elements[0], -elements[1], -elements[2]};
+    }
+    
+    double operator[](int i) const{
+        return elements[i];
+    }
+    double& operator[](int i){
+        return elements[i];
+    }
+    double x() const{
+        return elements[0];
+    }
+    double& x(){
+        return elements[0];
+    }
+    double y() const{
+        return elements[1];
+    }
+    double& y(){
+        return elements[1];
+    }
+    double z() const{
+        return elements[2];
+    }
+    double& z(){
+        return elements[2];
+    }
+
+    vec3& operator+=(const vec3 &v){
+        elements[0] += v.elements[0];
+        elements[1] += v.elements[1];
+        elements[2] += v.elements[2];
+        return *this;
+    }
+
+    vec3& operator*=(const double t){
+        elements[0] *= t;
+        elements[1] *= t;
+        elements[2] *= t;
+        return *this;
+    }
+
+    vec3& operator/=(const double t){
+        return *this *= 1/t;
+    }
+
+    inline double length_squared() const{
+        return elements[0]*elements[0] + elements[1]*elements[1] + elements[2]*elements[2];
+    }
+
+    inline double length() const{
+        return std::sqrt(length_squared());
+    }
+};
+
+
+using point3 = vec3;   // 3D point;
+
+
+inline std::ostream& operator<<(std::ostream &out, const vec3 &v){
+    return out << v[0] << ' ' << v[1] << ' ' << v[2];
+}
+
+inline vec3 operator+(const vec3 &u, const vec3 &v){
+    return {u[0] + v[0], u[1] + v[1], u[2] + v[2]};
+}
+
+inline vec3 operator-(const vec3 &u, const vec3 &v){
+    return {u[0] - v[0], u[1] - v[1], u[2] - v[2]};
+}
+
+inline vec3 operator*(const vec3 &u, const vec3 &v){
+    return {u[0] * v[0], u[1] * v[1], u[2] * v[2]};
+}
+
+inline vec3 operator*(const vec3 &v, double t){
+    return {t*v[0], t*v[1], t*v[2]};
+}
+
+inline vec3 operator*(double t, const vec3 &v){
+    return {t*v[0], t*v[1], t*v[2]};
+}
+
+inline vec3 operator/(vec3 v, double t){
+    return (1/t) * v;
+}
+
+inline double dot(const vec3 &u, const vec3 &v){
+    return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+}
+
+inline vec3 cross(const vec3 &u, const vec3 &v){
+    return {u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0]};
+}
+
+inline vec3 unit_vector(vec3 v){
+    return v / v.length();
+}

@@ -6,3 +6,6 @@
 
 *.out
 *.d
+
+./file_out
+file_out
