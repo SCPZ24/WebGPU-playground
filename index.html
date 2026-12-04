@@ -1,24 +1,82 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>webgpu-playground</title>
+    <title>WebGPU 3D Cel-Shading Playground</title>
     <style>
-      html, body{
-        margin: 0;
-        height: 100%;
+      * {
+        box-sizing: border-box;
       }
-      canvas{
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background-color: #1c1f29;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        user-select: none;
+      }
+      canvas {
         display: block;
-        width: 100%;
-        height: 100%;
+        width: 100vw;
+        height: 100vh;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: rgba(20, 22, 32, 0.75);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #e2e8f0;
+        font-size: 13px;
+        z-index: 10;
+      }
+      #hud button {
+        padding: 4px 10px;
+        border-radius: 5px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.06);
+        color: #cbd5e1;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      #hud button:hover {
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff;
+      }
+      #hud button.active {
+        background: #f28b73;
+        border-color: #f28b73;
+        color: #1c1f29;
+        font-weight: 600;
+      }
+      #hud .hint {
+        margin-left: 6px;
+        color: #94a3b8;
+        font-size: 12px;
       }
     </style>
   </head>
   <body>
-    <canvas></canvas>
+    <div id="hud">
+      <button type="button" data-scene="sphere" class="active">Sphere</button>
+      <button type="button" data-scene="cube">Cube</button>
+      <button type="button" data-scene="both">Sphere + Cube</button>
+      <span class="hint">左键拖拽旋转 · 滚轮缩放</span>
+    </div>
+    <canvas id="webgpu-canvas"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
