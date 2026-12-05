@@ -2,6 +2,7 @@
 
 #include "hittable_list.hpp"
 #include "entity/color.hpp"
+#include "entity/material/material.hpp"
 #include "utils.hpp"
 
 
@@ -21,11 +22,20 @@ private:
 
 
     color ray_color(const ray& r, int depth, const hittable_list& world){
+        if(depth <= 0){
+            return color(0, 0, 0);
+        }
+
         auto rec = world.hit(r, interval(1e-8, std::numeric_limits<double>::infinity()));
 
         if(rec != std::nullopt){
-            vec3 direction = rec->normal + random_unit_vector();
-            return 0.5 * ray_color(ray(rec->p, direction), depth - 1, world);
+            ray scattered;
+            color attenuation;
+            
+            if(rec->material_ptr->scatter(r, *rec, attenuation, scattered)){
+                return attenuation * ray_color(scattered, depth-1, world);
+            }
+            return color(0, 0, 0);
         }
 
         vec3 unit_direction = unit_vector(r.direction());

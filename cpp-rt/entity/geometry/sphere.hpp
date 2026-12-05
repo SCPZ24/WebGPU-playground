@@ -4,6 +4,9 @@
 #include "../vec3.hpp"
 
 
+class material;
+
+
 class sphere: public shape{
 private:
     point3 center;
@@ -11,8 +14,9 @@ private:
 
 public:
     sphere() {}
-    sphere(const point3& c, double r): center(c), radius(r) {}
-    sphere(double c0, double c1, double c2, double r): center(c0, c1, c2), radius(r) {}
+
+    sphere(const point3& c, double r, const std::shared_ptr<material>& _material): shape(_material), center(c), radius(r){}
+    sphere(double c0, double c1, double c2, double r, const std::shared_ptr<material>& _material): shape(_material), center(c0, c1, c2), radius(r){}
     const point3& get_center() const{ return center; }
 
 
@@ -49,6 +53,7 @@ public:
             rec.p = r.at(rec.t);
             rec.normal = unit_normal(rec.p);
             rec.set_face_normal(r, rec.normal);
+            rec.material_ptr = material_ptr;
             return rec;
         }
     }

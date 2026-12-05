@@ -5,6 +5,10 @@
 
 #include "../utils.hpp"
 
+
+double small_value = 1e-8;
+
+
 class vec3{
 private:
     double elements[3];
@@ -65,6 +69,10 @@ public:
 
     inline double length() const{
         return std::sqrt(length_squared());
+    }
+
+    inline bool near_zero() const{
+        return (std::fabs(elements[0]) < small_value) && (std::fabs(elements[1]) < small_value) && (std::fabs(elements[2]) < small_value);
     }
 
 
@@ -135,4 +143,8 @@ inline vec3 random_unit_vector(){
 inline vec3 random_unit_hemisphere(const vec3& normal){
     vec3 on_unit_sphere = random_unit_vector();
     return dot(on_unit_sphere, normal) > 0 ? on_unit_sphere : -on_unit_sphere;
+}
+
+inline vec3 reflect(const vec3& vec, const vec3& normal){
+    return vec - 2 * dot(vec, normal) * normal;
 }
