@@ -1,0 +1,28 @@
+#pragma once
+
+#include <limits>
+
+
+class interval{
+private:
+    double min;
+    double max;
+public:
+    interval(): min(std::numeric_limits<double>::infinity()), max(-std::numeric_limits<double>::infinity()){}
+    interval(double min, double max): min(min), max(max){}
+
+    double size() const{
+        return max - min;
+    }
+    bool contains(double value) const{
+        return value >= min && value <= max;
+    }
+    bool surrounds(double value) const{
+        return min <= value && max >= value;
+    }
+
+    static const interval empty, universe;
+};
+
+const interval interval::empty = interval(std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity());
+const interval interval::universe = interval(-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity());
