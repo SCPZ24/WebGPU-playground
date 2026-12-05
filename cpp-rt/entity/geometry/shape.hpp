@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "../ray.hpp"
+#include "../interval.hpp"
 
 
 struct hit_record{
@@ -22,7 +23,7 @@ class shape{
 public:
     virtual std::optional<double> hit(const ray& r) = 0;
 
-    virtual std::optional<hit_record> hit(const ray& r, double t_min, double t_max) = 0;
+    virtual std::optional<hit_record> hit(const ray& r, interval ray_interval) = 0;
     
     virtual vec3 unit_normal(const point3& p) const = 0;
 };

@@ -16,7 +16,7 @@ public:
     const point3& get_center() const{ return center; }
 
 
-    inline std::optional<double> hit(const ray& r){
+    inline std::optional<double> hit(const ray& r) override{
         vec3 oc = center - r.origin();
         double a = r.direction().length_squared();
         double h = dot(r.direction(), oc);
@@ -30,7 +30,7 @@ public:
         }
     }
 
-    inline std::optional<hit_record> hit(const ray& r, double t_min, double t_max){
+    inline std::optional<hit_record> hit(const ray& r, interval ray_interval) override{
         vec3 oc = center - r.origin();
         double a = r.direction().length_squared();
         double h = dot(r.direction(), oc);
@@ -41,7 +41,7 @@ public:
             return std::nullopt;
         }else{
             double root = (h - std::sqrt(discriminant)) / a;
-            if(root < t_min || root > t_max){
+            if(!ray_interval.contains(root)){
                 return std::nullopt;
             }
             hit_record rec;
@@ -53,7 +53,7 @@ public:
         }
     }
 
-    vec3 unit_normal(const point3& p) const{
+    vec3 unit_normal(const point3& p) const override{
         return (p - center) / radius;
     }
 };
