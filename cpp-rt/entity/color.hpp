@@ -11,7 +11,7 @@ inline double linear_to_gamma(double x){
 }
 
 
-void write_color(std::ostream &out, color pixel_color) {
+inline void write_color(std::ostream &out, color pixel_color) {
     double r = pixel_color.x();
     double g = pixel_color.y();
     double b = pixel_color.z();

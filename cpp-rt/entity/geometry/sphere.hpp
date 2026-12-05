@@ -19,7 +19,7 @@ public:
     sphere(double c0, double c1, double c2, double r, const std::shared_ptr<material>& _material): shape(_material), center(c0, c1, c2), radius(r){}
     const point3& get_center() const{ return center; }
 
-    inline std::optional<hit_record> hit(const ray& r, interval ray_interval) override{
+    inline std::optional<hit_record> hit(const ray& r, interval ray_interval) const override{
         vec3 oc = center - r.origin();
         double a = r.direction().length_squared();
         double h = dot(r.direction(), oc);

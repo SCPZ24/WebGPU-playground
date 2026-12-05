@@ -6,7 +6,7 @@
 #include "../utils.hpp"
 
 
-double small_value = 1e-8;
+inline constexpr double small_value = 1e-8;
 
 
 class vec3{
@@ -145,7 +145,7 @@ inline vec3 random_unit_hemisphere(const vec3& normal){
     return dot(on_unit_sphere, normal) > 0 ? on_unit_sphere : -on_unit_sphere;
 }
 
-inline vec3 random_unit_dist(){
+inline vec3 random_unit_disk(){
     while(true){
         vec3 v = vec3(random_double(-1, 1), random_double(-1, 1), 0);
         if(v.length_squared() < 1){
@@ -162,6 +162,6 @@ inline vec3 refract(const vec3& vec, const vec3& normal, double refract_rate){
     double cos_theta = std::fmin(dot(-vec, normal), 1);
 
     vec3 r_out_perp = refract_rate * (vec + cos_theta * normal);
-    vec3 r_out_parallel = -std::sqrt(1 - r_out_perp.length_squared()) * normal;
+    vec3 r_out_parallel = -std::sqrt(std::fabs(1 - r_out_perp.length_squared())) * normal;
     return r_out_perp + r_out_parallel;
 }
