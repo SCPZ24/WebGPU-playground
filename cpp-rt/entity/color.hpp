@@ -6,10 +6,19 @@
 using color = vec3;   // RGB color;
 
 
+inline double linear_to_gamma(double x){
+    return x > 0 ? std::sqrt(x) : 0;
+}
+
+
 void write_color(std::ostream &out, color pixel_color) {
     double r = pixel_color.x();
     double g = pixel_color.y();
     double b = pixel_color.z();
+
+    r = linear_to_gamma(r);
+    g = linear_to_gamma(g);
+    b = linear_to_gamma(b);
 
     static const interval intensity(0.000, 0.999);
     

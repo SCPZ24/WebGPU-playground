@@ -10,6 +10,7 @@ private:
     double aspect_ratio = 1.0;
     int    image_width  = 100;
     int    samples_per_pixel = 10;
+    int    max_depth = 8;
 
     int    image_height;
     point3 center;
@@ -19,19 +20,35 @@ private:
     double pixel_sample_scale;
 
 
-    color ray_color(const ray& r, const hittable_list& world){
-        auto rec = world.hit(r, interval(0, std::numeric_limits<double>::infinity()));
+    color ray_color(const ray& r, int depth, const hittable_list& world){
+        auto rec = world.hit(r, interval(1e-8, std::numeric_limits<double>::infinity()));
+
         if(rec != std::nullopt){
-            return 0.5 * (rec->normal + color(1, 1, 1));
+            vec3 direction = rec->normal + random_unit_vector();
+            return 0.5 * ray_color(ray(rec->p, direction), depth - 1, world);
         }
 
         vec3 unit_direction = unit_vector(r.direction());
-        auto a = 0.5*(unit_direction.y() + 1.0);
+        auto a = 0.4*(unit_direction.y() + 1.0);
         return (1.0-a)*color(1.0, 1.0, 1.0) + a*color(0.5, 0.7, 1.0);
     }
 
+    ray sample_ray(int i, int j) const{
+        vec3 offset = sample_square();
+        auto pixel_sample = pixel00_loc + ((i + offset.x()) * pixel_delta_u) + ((j + offset.y()) * pixel_delta_v);
+
+        auto ray_origin = center;
+        auto ray_direction = pixel_sample - ray_origin;
+
+        return ray(ray_origin, ray_direction);
+    }
+
+    vec3 sample_square() const{
+        return vec3(random_double() - 0.5, random_double() - 0.5, 0);
+    }
+
 public:
-    camera(double _aspect_ratio, int _image_width, int _samples_per_pixel): aspect_ratio(_aspect_ratio), image_width(_image_width), samples_per_pixel(_samples_per_pixel){
+    camera(double _aspect_ratio, int _image_width, int _samples_per_pixel, int _max_depth): aspect_ratio(_aspect_ratio), image_width(_image_width), samples_per_pixel(_samples_per_pixel), max_depth(_max_depth){
         image_height = int(image_width / aspect_ratio);
         image_height = (image_height < 1) ? 1 : image_height;
         pixel_sample_scale = 1.0 / samples_per_pixel;
@@ -61,7 +78,7 @@ public:
 
                 for(int sample = 0; sample < samples_per_pixel; ++sample){
                     ray r = sample_ray(i, j);
-                    temp_color += ray_color(r, world);
+                    temp_color += ray_color(r, max_depth, world);
                 }
 
                 write_color(std::cout, temp_color * pixel_sample_scale);
@@ -69,20 +86,5 @@ public:
         }
 
         std::clog << "\rDone.                 \n";
-    }
-
-
-    ray sample_ray(int i, int j) const{
-        vec3 offset = sample_square();
-        auto pixel_sample = pixel00_loc + ((i + offset.x()) * pixel_delta_u) + ((j + offset.y()) * pixel_delta_v);
-
-        auto ray_origin = center;
-        auto ray_direction = pixel_sample - ray_origin;
-
-        return ray(ray_origin, ray_direction);
-    }
-
-    vec3 sample_square() const{
-        return vec3(random_double() - 0.5, random_double() - 0.5, 0);
     }
 };
