@@ -10,24 +10,13 @@
 #include <iostream>
 
 
-color ray_color(const ray& r, const hittable_list& world){
-    auto rec = world.hit(r, interval(0, std::numeric_limits<double>::infinity()));
-    if(rec != std::nullopt){
-        return 0.5 * (rec->normal + color(1, 1, 1));
-    }
-
-    vec3 unit_direction = unit_vector(r.direction());
-    auto a = 0.5*(unit_direction.y() + 1.0);
-    return (1.0-a)*color(1.0, 1.0, 1.0) + a*color(0.5, 0.7, 1.0);
-}
-
-
 int main() {
 
     // Image
 
     double aspect_ratio = 16.0 / 9.0;
     int image_width = 400;
+    int samples_per_pixel = 32;
 
     // Calculate the image height, and ensure that it's at least 1.
     int image_height = int(image_width / aspect_ratio);
@@ -44,7 +33,7 @@ int main() {
 
     // Camera
 
-    camera cam(aspect_ratio, image_width);
+    camera cam(aspect_ratio, image_width, samples_per_pixel);
 
 
     // Render
