@@ -19,21 +19,6 @@ public:
     sphere(double c0, double c1, double c2, double r, const std::shared_ptr<material>& _material): shape(_material), center(c0, c1, c2), radius(r){}
     const point3& get_center() const{ return center; }
 
-
-    inline std::optional<double> hit(const ray& r) override{
-        vec3 oc = center - r.origin();
-        double a = r.direction().length_squared();
-        double h = dot(r.direction(), oc);
-        double c = oc.length_squared() - radius*radius;
-        double discriminant = h*h - a*c;
-
-        if(discriminant < 0){
-            return std::nullopt;
-        }else{
-            return (h - std::sqrt(discriminant)) / a;
-        }
-    }
-
     inline std::optional<hit_record> hit(const ray& r, interval ray_interval) override{
         vec3 oc = center - r.origin();
         double a = r.direction().length_squared();
@@ -44,9 +29,13 @@ public:
         if(discriminant < 0){
             return std::nullopt;
         }else{
-            double root = (h - std::sqrt(discriminant)) / a;
-            if(!ray_interval.contains(root)){
-                return std::nullopt;
+            double sqrtd = std::sqrt(discriminant);
+            double root = (h - sqrtd) / a;
+            if (!ray_interval.surrounds(root)) {
+                root = (h + sqrtd) / a;
+                if (!ray_interval.surrounds(root)) {
+                    return std::nullopt;
+                }
             }
             hit_record rec;
             rec.t = root;

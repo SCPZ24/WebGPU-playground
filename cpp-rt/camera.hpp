@@ -1,23 +1,30 @@
 #pragma once
 
+#include "utils.hpp"
 #include "hittable_list.hpp"
 #include "entity/color.hpp"
 #include "entity/material/material.hpp"
-#include "utils.hpp"
 
 
 class camera{
 private:
     double aspect_ratio = 1.0;
     int    image_width  = 100;
-    int    samples_per_pixel = 10;
     int    max_depth = 8;
+
+    double vfov = 90; //垂直方向视角(field of view)
+    point3 lookfrom = point3(0, 0, 0);
+    point3 lookat = point3(0, 0, -1);
+    vec3   vup = vec3(0, 1, 0);
 
     int    image_height;
     point3 center;
     point3 pixel00_loc;
     vec3   pixel_delta_u;
     vec3   pixel_delta_v;
+    vec3   u, v, w;
+
+    int    samples_per_pixel = 10;
     double pixel_sample_scale;
 
 
@@ -58,23 +65,36 @@ private:
     }
 
 public:
-    camera(double _aspect_ratio, int _image_width, int _samples_per_pixel, int _max_depth): aspect_ratio(_aspect_ratio), image_width(_image_width), samples_per_pixel(_samples_per_pixel), max_depth(_max_depth){
+    camera(double _aspect_ratio, int _image_width, int _samples_per_pixel,
+        int _max_depth,
+        double _vfov, point3 _lookfrom, point3 _lookat, vec3 _vup):
+    aspect_ratio(_aspect_ratio), image_width(_image_width), samples_per_pixel(_samples_per_pixel),
+    max_depth(_max_depth),
+    vfov(_vfov), lookfrom(_lookfrom), lookat(_lookat), vup(_vup)
+    {
         image_height = int(image_width / aspect_ratio);
         image_height = (image_height < 1) ? 1 : image_height;
         pixel_sample_scale = 1.0 / samples_per_pixel;
 
-        double focal_length = 1.0;
-        double viewport_height = 2.0;
-        double viewport_width = viewport_height * (double(image_width)/image_height);
-        center = point3(0, 0, 0);
+        double focal_length = (lookat - lookfrom).length();
+        double theta = degrees_to_radians(vfov);
+        double h = std::tan(theta/2);
+        double viewport_height = 2.0 * h * focal_length;
 
-        auto viewport_u = vec3(viewport_width, 0, 0);
-        auto viewport_v = vec3(0, -viewport_height, 0);
+        double viewport_width = viewport_height * (double(image_width)/image_height);
+        center = lookfrom;
+
+        w = unit_vector(lookfrom - lookat);
+        u = unit_vector(cross(vup, w));
+        v = cross(w, u);
+
+        auto viewport_u = viewport_width * u;
+        auto viewport_v = viewport_height * -v;
 
         pixel_delta_u = viewport_u / image_width;
         pixel_delta_v = viewport_v / image_height;
 
-        auto viewport_upper_left = center - vec3(0, 0, focal_length) - viewport_u/2 - viewport_v/2;
+        auto viewport_upper_left = center - (focal_length * w) - viewport_u/2 - viewport_v/2;
         pixel00_loc = viewport_upper_left + 0.5 * (pixel_delta_u + pixel_delta_v);
     }
 

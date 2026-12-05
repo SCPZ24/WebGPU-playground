@@ -31,8 +31,6 @@ public:
     shape(const std::shared_ptr<material>& _material): material_ptr(_material){}
     virtual ~shape() = default;
 
-    virtual std::optional<double> hit(const ray& r) = 0;
-
     virtual std::optional<hit_record> hit(const ray& r, interval ray_interval) = 0;
     
     virtual vec3 unit_normal(const point3& p) const = 0;
