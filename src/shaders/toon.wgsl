@@ -33,11 +33,20 @@ struct VertexOutput {
 fn vs_main(input: VertexInput) -> VertexOutput {
   var output: VertexOutput;
 
-  // TODO [WGSL-1] 顶点坐标与法线空间变换：
   // 1. 使用 uniforms.mvpMatrix 将局部坐标 vec4f(input.position, 1.0) 变换为裁剪空间坐标，赋值给 output.position
+  let pos4: vec4f = vec4f(input.position, 1.0);
+  output.position = uniforms.mvpMatrix * pos4;
+
   // 2. 使用 uniforms.modelMatrix 将局部坐标变换到世界空间，提取 .xyz 赋值给 output.worldPos
+  let wld4: vec4f = uniforms.modelMatrix * pos4;
+  output.worldPos = wld4.xyz;
+
   // 3. 使用 uniforms.modelMatrix 将局部法线 vec4f(input.normal, 0.0) 变换到世界空间（注意 w 分量为 0.0 以忽略平移），赋值给 output.worldNormal
+  let nor4: vec4f = vec4f(input.normal, 0.0);
+  output.worldNormal = (uniforms.modelMatrix * nor4).xyz;
+
   // 4. 透传纹理坐标 input.uv 到 output.uv
+  output.uv = input.uv;
 
   _ = input;
   _ = uniforms.mvpMatrix;
@@ -46,19 +55,40 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4f {
-  // TODO [WGSL-2] 三渲二（Cel-Shading）片元光照计算：
   // 1. 对插值后的世界法线 input.worldNormal 执行 normalize() 得到单位法线 N
+  let unit_point_normal = normalize(input.worldNormal);
+
   // 2. 对 -uniforms.lightDir 执行 normalize() 得到指向光源的单位向量 L（因为 lightDir 表示光线照射方向）
+  let to_light_unit_normal = normalize(-uniforms.lightDir);
+
   // 3. 计算兰伯特余弦值 NdotL = dot(N, L)，或半兰伯特 halfLambert = NdotL * 0.5 + 0.5
+  let NdotL: f32 = dot(unit_point_normal, to_light_unit_normal);
+
   // 4. 使用 smoothstep(edge0, edge1, x) 构造硬切且轻微抗锯齿的二阶卡通明暗系数（例如对 halfLambert 在 0.48~0.50 之间过渡）
+  let shader_light: f32 = smoothstep(-0.02, 0.02, NdotL);
+
   // 5. 使用 mix(uniforms.shadowColor.rgb, uniforms.baseColor.rgb, factor) 混合暗部阴影色与亮部固有色
+  let shader_color = mix(uniforms.shadowColor.rgb, uniforms.baseColor.rgb, shader_light);
+
   //
-  // TODO [WGSL-3 进阶选做] 菲涅尔边缘光（Rim Light）与卡通硬高光：
   // - 计算视线向量 V = normalize(uniforms.cameraPos - input.worldPos)
+  let vision_unit = normalize(uniforms.cameraPos - input.worldPos);
+
   // - 边缘光：利用 1.0 - max(dot(N, V), 0.0) 配合 smoothstep 提取轮廓边缘并叠加亮色
+  let vision_normal_cos = max(dot(unit_point_normal, vision_unit), 0.0);
+  //分析：越边缘，那 vision_normal_cos 越小。那 1 - vision_normal_cos 越大。
+  // 1 - vision_normal_cos 体现“提供高光”的趋势。
+  let rim = smoothstep(0.65, 0.72, 1.0 - vision_normal_cos) * shader_light;
+
   // - 硬高光：计算半程向量 H = normalize(L + V)，对 pow(max(dot(N, H), 0.0), shininess) 做 smoothstep 硬切
+  let half = normalize(to_light_unit_normal + vision_unit);
+  let phon = pow(max(dot(half, unit_point_normal), 0.0), 32.0);
+  let spec = smoothstep(0.48, 0.52, phon) * shader_light;
 
   _ = input;
   // 占位输出（品红色提示尚未完成片元着色器填空）
-  return vec4f(1.0, 0.0, 1.0, 1.0);
+
+  let final_color = shader_color + vec3f(1.0, 0.96, 0.92) * (spec * 0.45 + rim * 0.35);
+
+  return vec4f(final_color, 1.0);
 }
