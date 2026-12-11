@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WebGPU 3D Cel-Shading Playground</title>
+    <title>WebGPU 3D Cel-Shading · Step 2 (.glb / Texture / SceneGraph)</title>
     <style>
       * {
         box-sizing: border-box;
@@ -31,51 +31,96 @@
         top: 16px;
         left: 16px;
         display: flex;
-        align-items: center;
+        flex-direction: column;
         gap: 8px;
-        padding: 8px 12px;
-        border-radius: 8px;
-        background: rgba(20, 22, 32, 0.75);
-        backdrop-filter: blur(8px);
+        max-width: 460px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(20, 22, 32, 0.78);
+        backdrop-filter: blur(10px);
         border: 1px solid rgba(255, 255, 255, 0.12);
         color: #e2e8f0;
         font-size: 13px;
         z-index: 10;
       }
+      #hud .controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
       #hud button {
-        padding: 4px 10px;
-        border-radius: 5px;
+        padding: 5px 11px;
+        border-radius: 6px;
         border: 1px solid rgba(255, 255, 255, 0.18);
-        background: rgba(255, 255, 255, 0.06);
-        color: #cbd5e1;
+        background: rgba(255, 255, 255, 0.08);
+        color: #e2e8f0;
         font-size: 12px;
         cursor: pointer;
         transition: all 0.15s ease;
       }
       #hud button:hover {
-        background: rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.16);
         color: #ffffff;
       }
-      #hud button.active {
+      #hud button.primary {
         background: #f28b73;
         border-color: #f28b73;
         color: #1c1f29;
         font-weight: 600;
       }
+      #hud button.primary:hover {
+        background: #f79d88;
+      }
       #hud .hint {
-        margin-left: 6px;
         color: #94a3b8;
+        font-size: 11px;
+      }
+      #hud .status {
         font-size: 12px;
+        line-height: 1.45;
+        color: #a5f3fc;
+        word-break: break-word;
+      }
+      #hud .status.warn {
+        color: #fbbf24;
+      }
+      #hud .status.error {
+        color: #f87171;
+      }
+      #drop-overlay {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(28, 31, 41, 0.75);
+        backdrop-filter: blur(4px);
+        border: 3px dashed #f28b73;
+        color: #ffffff;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        pointer-events: none;
+        z-index: 20;
+      }
+      #drop-overlay.visible {
+        display: flex;
       }
     </style>
   </head>
   <body>
     <div id="hud">
-      <button type="button" data-scene="sphere" class="active">Sphere</button>
-      <button type="button" data-scene="cube">Cube</button>
-      <button type="button" data-scene="both">Sphere + Cube</button>
-      <span class="hint">左键拖拽旋转 · 滚轮缩放</span>
+      <div class="controls">
+        <button type="button" id="btn-pick-glb" class="primary">选择 .glb 模型</button>
+        <button type="button" id="btn-builtin-scene">加载内置测试场景</button>
+        <input type="file" id="glb-file-input" accept=".glb" hidden />
+      </div>
+      <div class="hint">左键拖拽旋转 · 滚轮缩放 · 支持直接拖拽 .glb 文件到画布</div>
+      <div id="hud-status" class="status">正在初始化 WebGPU...</div>
     </div>
+
+    <div id="drop-overlay">松开鼠标加载 .glb 模型</div>
     <canvas id="webgpu-canvas"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>

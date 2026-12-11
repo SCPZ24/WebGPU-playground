@@ -2,98 +2,283 @@ import { mat4 } from 'wgpu-matrix';
 import { OrbitCamera } from './core/camera';
 import { initGPU } from './core/gpu';
 import { createCube, createSphere } from './geometry/primitives';
+import {
+  computePositionsAABB,
+  parseGlb,
+  type ParsedGlbScene,
+} from './loaders/glbParser';
 import { ToonRenderer } from './renderer/toonRenderer';
+import { createSceneNode } from './scene/sceneGraph';
 
-type SceneMode = 'sphere' | 'cube' | 'both';
+/**
+ * 程序化生成高对比度棋盘格 ImageBitmap（512x512），
+ * 用于离线验证纹理 UV 采样方向、Mipmap 抗远景闪烁与卡通光照叠加。
+ */
+async function createCheckerboardBitmap(size = 512, tiles = 16): Promise<ImageBitmap> {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('无法创建 2D Canvas 上下文生成棋盘格贴图。');
+  }
+
+  const tileSize = size / tiles;
+  for (let y = 0; y < tiles; y++) {
+    for (let x = 0; x < tiles; x++) {
+      const isEven = (x + y) % 2 === 0;
+      if (isEven) {
+        ctx.fillStyle = '#f8fafc';
+      } else {
+        // 用柔和双色区分上下/左右象限，便于直观检查 UV 方向是否正确
+        ctx.fillStyle = y < tiles / 2 ? '#ef7d64' : '#3b5284';
+      }
+      ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+    }
+  }
+
+  // 在格子边缘绘制细微网格线，拉远时更容易观察 Mipmap 开启前后的摩尔纹差异
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= tiles; i++) {
+    const pos = i * tileSize;
+    ctx.beginPath();
+    ctx.moveTo(pos, 0);
+    ctx.lineTo(pos, size);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, pos);
+    ctx.lineTo(size, pos);
+    ctx.stroke();
+  }
+
+  return createImageBitmap(canvas);
+}
+
+/**
+ * 构造离线内置测试场景（ParsedGlbScene）：
+ * - Node 0（ParentSphere）：中心大球，绑定程序化棋盘格贴图（验证纹理采样 + Mipmap）
+ * - Node 1（ChildOrbitCube）：作为 Node 0 的子节点，无贴图材质（验证 1x1 纯白回退纹理 + 父子矩阵级联）
+ */
+async function createBuiltinTestScene(): Promise<ParsedGlbScene> {
+  const checkerBitmap = await createCheckerboardBitmap(512, 16);
+
+  const sphereGeo = createSphere(0.95, 48, 28);
+  const sphereAABB = computePositionsAABB(sphereGeo.positions);
+
+  const cubeGeo = createCube(0.62);
+  const cubeAABB = computePositionsAABB(cubeGeo.positions);
+
+  const childLocalMatrix = new Float32Array(16);
+  mat4.translation([1.85, 0.25, 0], childLocalMatrix);
+
+  const rootTransform = new Float32Array(16);
+  mat4.identity(rootTransform);
+
+  return {
+    name: '内置测试场景（棋盘格父球 + 绕行子方块）',
+    images: [checkerBitmap],
+    materials: [
+      {
+        name: 'CheckerboardMaterial',
+        baseColorFactor: [1.0, 1.0, 1.0, 1.0],
+        baseColorTextureIndex: 0,
+      },
+      {
+        name: 'UntexturedSkyBlueMaterial',
+        baseColorFactor: [0.46, 0.78, 0.96, 1.0],
+        baseColorTextureIndex: undefined, // 无贴图：用于验证 1x1 白色回退纹理
+      },
+    ],
+    meshes: [
+      {
+        name: 'ParentSphereMesh',
+        primitives: [
+          {
+            vertices: sphereGeo.vertices,
+            indices: sphereGeo.indices,
+            vertexCount: sphereGeo.vertexCount,
+            indexCount: sphereGeo.indexCount,
+            materialIndex: 0,
+            aabbMin: sphereAABB.min,
+            aabbMax: sphereAABB.max,
+          },
+        ],
+      },
+      {
+        name: 'ChildCubeMesh',
+        primitives: [
+          {
+            vertices: cubeGeo.vertices,
+            indices: cubeGeo.indices,
+            vertexCount: cubeGeo.vertexCount,
+            indexCount: cubeGeo.indexCount,
+            materialIndex: 1,
+            aabbMin: cubeAABB.min,
+            aabbMax: cubeAABB.max,
+          },
+        ],
+      },
+    ],
+    nodes: [
+      createSceneNode('ParentSphere', {
+        children: [1],
+        meshIndex: 0,
+      }),
+      createSceneNode('ChildOrbitCube', {
+        localMatrix: childLocalMatrix,
+        meshIndex: 1,
+      }),
+    ],
+    rootNodeIndices: [0],
+    rootTransform,
+  };
+}
 
 async function bootstrap(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#webgpu-canvas');
-  if (!canvas) {
-    throw new Error('页面中未找到 #webgpu-canvas 元素。');
+  const statusEl = document.querySelector<HTMLDivElement>('#hud-status');
+  const pickBtn = document.querySelector<HTMLButtonElement>('#btn-pick-glb');
+  const builtinBtn = document.querySelector<HTMLButtonElement>('#btn-builtin-scene');
+  const fileInput = document.querySelector<HTMLInputElement>('#glb-file-input');
+  const dropOverlay = document.querySelector<HTMLDivElement>('#drop-overlay');
+
+  if (!canvas || !statusEl || !pickBtn || !builtinBtn || !fileInput || !dropOverlay) {
+    throw new Error('页面 HUD 或 Canvas DOM 元素缺失。');
   }
+
+  const setStatus = (text: string, level: 'info' | 'warn' | 'error' = 'info'): void => {
+    statusEl.textContent = text;
+    statusEl.className = level === 'info' ? 'status' : `status ${level}`;
+  };
 
   const gpu = await initGPU(canvas);
   const camera = new OrbitCamera(canvas, {
-    distance: 4.2,
+    distance: 4.5,
     yaw: 0.45,
-    pitch: 0.28,
+    pitch: 0.3,
   });
   const renderer = new ToonRenderer(gpu);
 
-  // 默认展示 UV Sphere（暖色亮部 + 冷紫暗部的经典日系赛璐璐配色）
-  const sphereMesh = renderer.addMesh(
-    createSphere(1.0, 40, 24),
-    {
-      baseColor: [0.95, 0.56, 0.46, 1.0],
-      shadowColor: [0.40, 0.22, 0.36, 1.0],
-    },
-    true,
-  );
+  let isBuiltinScene = false;
+  let renderErrorLogged = false;
 
-  // 预创建 Cube（清透天蓝亮部 + 靛蓝暗部，可通过左上角按钮切换或开启双物体遮挡验证）
-  const cubeMesh = renderer.addMesh(
-    createCube(1.4),
-    {
-      baseColor: [0.46, 0.78, 0.96, 1.0],
-      shadowColor: [0.18, 0.30, 0.56, 1.0],
-    },
-    false,
-  );
-
-  let sceneMode: SceneMode = 'sphere';
-
-  // 绑定左上角 HUD 几何体切换控件
-  const buttons = document.querySelectorAll<HTMLButtonElement>('#hud button[data-scene]');
-  const applySceneMode = (mode: SceneMode): void => {
-    sceneMode = mode;
-    sphereMesh.visible = mode === 'sphere' || mode === 'both';
-    cubeMesh.visible = mode === 'cube' || mode === 'both';
-
-    buttons.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.scene === mode);
-    });
+  const activateScene = (scene: ParsedGlbScene, builtin: boolean): void => {
+    isBuiltinScene = builtin;
+    renderErrorLogged = false;
+    try {
+      renderer.loadScene(scene);
+      const texCount = scene.images.filter(Boolean).length;
+      setStatus(
+        `已加载：${scene.name}（${scene.nodes.length} 节点 / ${scene.meshes.length} 网格 / ${texCount} 贴图）`,
+        'info',
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTodo = msg.includes('TODO');
+      setStatus(msg, isTodo ? 'warn' : 'error');
+      console.warn(msg);
+    }
   };
 
-  buttons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.scene as SceneMode | undefined;
-      if (mode) {
-        applySceneMode(mode);
-      }
-    });
+  const loadBuiltin = async (): Promise<void> => {
+    setStatus('正在生成内置测试场景...', 'info');
+    const scene = await createBuiltinTestScene();
+    activateScene(scene, true);
+  };
+
+  const loadGlbFile = async (file: File): Promise<void> => {
+    if (!file.name.toLowerCase().endsWith('.glb')) {
+      setStatus('请选择后缀为 .glb 的 glTF 2.0 二进制模型文件。', 'warn');
+      return;
+    }
+    try {
+      setStatus(`正在解析 ${file.name}...`, 'info');
+      const buffer = await file.arrayBuffer();
+      const scene = await parseGlb(buffer, file.name);
+      activateScene(scene, false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(`加载 .glb 失败：${msg}`, 'error');
+      console.error(err);
+    }
+  };
+
+  // HUD 按钮事件
+  pickBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (file) {
+      void loadGlbFile(file);
+      fileInput.value = '';
+    }
+  });
+  builtinBtn.addEventListener('click', () => {
+    void loadBuiltin();
   });
 
-  // 主渲染循环：驱动几何体随时间缓慢自转，验证光照交界线与深度遮挡
+  // 全屏拖拽加载 .glb 文件
+  let dragCounter = 0;
+  window.addEventListener('dragenter', (event) => {
+    event.preventDefault();
+    dragCounter++;
+    dropOverlay.classList.add('visible');
+  });
+  window.addEventListener('dragover', (event) => {
+    event.preventDefault();
+  });
+  window.addEventListener('dragleave', (event) => {
+    event.preventDefault();
+    dragCounter = Math.max(0, dragCounter - 1);
+    if (dragCounter === 0) {
+      dropOverlay.classList.remove('visible');
+    }
+  });
+  window.addEventListener('drop', (event) => {
+    event.preventDefault();
+    dragCounter = 0;
+    dropOverlay.classList.remove('visible');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      void loadGlbFile(file);
+    }
+  });
+
+  // 启动时默认加载离线内置测试场景
+  await loadBuiltin();
+
+  // 主渲染循环
   function frame(timestampMs: number): void {
     const t = timestampMs * 0.001;
+    const scene = renderer.getCurrentScene();
 
-    if (sceneMode === 'sphere') {
-      mat4.identity(sphereMesh.modelMatrix);
-      mat4.rotateY(sphereMesh.modelMatrix, t * 0.55, sphereMesh.modelMatrix);
-      mat4.rotateX(sphereMesh.modelMatrix, t * 0.25, sphereMesh.modelMatrix);
-    } else if (sceneMode === 'cube') {
-      mat4.identity(cubeMesh.modelMatrix);
-      mat4.rotateY(cubeMesh.modelMatrix, t * 0.65, cubeMesh.modelMatrix);
-      mat4.rotateX(cubeMesh.modelMatrix, t * 0.38, cubeMesh.modelMatrix);
-    } else {
-      // 双物体模式：中心球体自转 + 卫星立方体绕轨道公转并自转，直观验证 depth24plus 前后遮挡
-      mat4.identity(sphereMesh.modelMatrix);
-      mat4.rotateY(sphereMesh.modelMatrix, t * 0.5, sphereMesh.modelMatrix);
+    // 仅在内置测试场景下驱动父子节点动画，直观验证 updateWorldMatrices 级联变换
+    if (isBuiltinScene && scene && scene.nodes.length >= 2) {
+      const parentSphere = scene.nodes[0];
+      const childCube = scene.nodes[1];
 
-      const orbitRadius = 1.9;
-      const orbitAngle = t * 0.85;
-      mat4.identity(cubeMesh.modelMatrix);
-      mat4.translate(
-        cubeMesh.modelMatrix,
-        [Math.cos(orbitAngle) * orbitRadius, Math.sin(t * 1.4) * 0.35, Math.sin(orbitAngle) * orbitRadius],
-        cubeMesh.modelMatrix,
-      );
-      mat4.rotateY(cubeMesh.modelMatrix, t * 1.1, cubeMesh.modelMatrix);
-      mat4.rotateX(cubeMesh.modelMatrix, t * 0.7, cubeMesh.modelMatrix);
-      mat4.uniformScale(cubeMesh.modelMatrix, 0.42, cubeMesh.modelMatrix);
+      // 父节点绕 Y 轴缓慢自转
+      mat4.rotationY(t * 0.55, parentSphere.localMatrix);
+
+      // 子节点仅在父节点局部坐标 (1.85, sin, 0) 处自转，公转运动完全由父节点 worldMatrix 级联带动！
+      mat4.identity(childCube.localMatrix);
+      mat4.translate(childCube.localMatrix, [1.85, Math.sin(t * 1.6) * 0.3, 0], childCube.localMatrix);
+      mat4.rotateY(childCube.localMatrix, t * 1.2, childCube.localMatrix);
+      mat4.rotateX(childCube.localMatrix, t * 0.8, childCube.localMatrix);
     }
 
-    renderer.render(camera);
+    try {
+      renderer.render(camera);
+    } catch (err: unknown) {
+      if (!renderErrorLogged) {
+        renderErrorLogged = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus(msg, msg.includes('TODO') ? 'warn' : 'error');
+        console.warn(msg);
+      }
+    }
+
     requestAnimationFrame(frame);
   }
 
