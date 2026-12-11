@@ -58,22 +58,37 @@ export class ToonRenderer {
     this.gpu = gpu;
     const { device, format } = gpu;
 
-    // 预留常量引用（填空时直接使用下方常量，完成后可删除此 void 语句）
-    void device;
-    void format;
-    void toonShaderCode;
-    void VERTEX_STRIDE;
-    void DEPTH_FORMAT;
-
-    // TODO [1] 创建 ShaderModule、BindGroupLayout 与 PipelineLayout：
+    
     // 1. 调用 device.createShaderModule({ code: toonShaderCode }) 编译 WGSL 着色器
+    const shader_module = device.createShaderModule({
+      label: 'toon shader code',
+      code: toonShaderCode,
+    });
+
     // 2. 调用 device.createBindGroupLayout 创建 @group(0) 布局并赋值给 this.bindGroupLayout：
     //    - binding: 0
     //    - visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT
     //    - buffer: { type: 'uniform' }
-    // 3. 调用 device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] })（或直接在管线中使用 layout: 'auto'）
+    this.bindGroupLayout = device.createBindGroupLayout({
+      label: 'bind group layout',
+      entries: [
+        {
+          binding: 0,
+          visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+          buffer: {
+            type: 'uniform'
+          }
+        },
+      ],
+    });
 
-    // TODO [2] 创建 GPURenderPipeline 并赋值给 this.pipeline：
+    // 3. 调用 device.createPipelineLayout({ bindGroupLayouts: [this.bindGroupLayout] })（或直接在管线中使用 layout: 'auto'）
+    const pipelineLayout = device.createPipelineLayout({
+      label: 'pipeline layout',
+      bindGroupLayouts: [this.bindGroupLayout],
+    });
+
+    
     // 1. vertex 配置：
     //    - module: 上一步创建的 shaderModule, entryPoint: 'vs_main'
     //    - buffers: 配置单条交错顶点缓冲（arrayStride: VERTEX_STRIDE，即 32 Bytes）：
@@ -86,6 +101,56 @@ export class ToonRenderer {
     //    - topology: 'triangle-list', frontFace: 'ccw', cullMode: 'back'（开启背面剔除）
     // 4. depthStencil 配置：
     //    - format: DEPTH_FORMAT ('depth24plus'), depthWriteEnabled: true, depthCompare: 'less'
+
+    this.pipeline = device.createRenderPipeline({
+      label: 'toon pipeline',
+      layout: pipelineLayout,
+
+      vertex:{
+        module: shader_module,
+        entryPoint: 'vs_main',
+        buffers: [
+          {
+            arrayStride: VERTEX_STRIDE,
+            attributes: [
+              {
+                shaderLocation: 0,
+                offset: 0,
+                format: 'float32x3',
+              },
+              {
+                shaderLocation: 1,
+                offset: 3 * 4,
+                format: 'float32x3',
+              },
+              {
+                shaderLocation: 2,
+                offset: 6 * 4,
+                format: 'float32x2',
+              },
+            ],
+          },
+        ],
+      },
+
+      fragment:{
+        module: shader_module,
+        entryPoint: 'fs_main',
+        targets: [{ format }],
+      },
+
+      primitive:{
+        topology: 'triangle-list',
+        frontFace: 'ccw',
+        cullMode: 'back'
+      },
+
+      depthStencil:{
+        format: DEPTH_FORMAT,
+        depthWriteEnabled: true,
+        depthCompare: 'less',
+      },
+    });
   }
 
   /**
@@ -93,27 +158,52 @@ export class ToonRenderer {
    */
   addMesh(geometry: GeometryData, colors: ToonMaterialColors, visible = true): RenderableMesh {
     const { device } = this.gpu;
-    void device;
-    void this.bindGroupLayout;
-    void UNIFORM_BUFFER_SIZE;
-    void UNIFORM_FLOAT_COUNT;
 
-    // TODO [3] 创建 GPU 缓冲并上传顶点/索引数据：
+    
     // 1. vertexBuffer：
     //    - size: geometry.vertices.byteLength
     //    - usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
     //    - 调用 device.queue.writeBuffer(vertexBuffer, 0, geometry.vertices) 写入交错顶点数据
+    const vertexBuffer = device.createBuffer({
+      label: 'vertex buffer',
+      size: geometry.vertices.byteLength,
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(vertexBuffer, 0, geometry.vertices);
+
     // 2. indexBuffer：
     //    - size: geometry.indices.byteLength
     //    - usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST
     //    - 调用 device.queue.writeBuffer(indexBuffer, 0, geometry.indices) 写入 Uint32 索引数据
+    const indexBuffer = device.createBuffer({
+      label: 'index buffer',
+      size: geometry.indices.byteLength,
+      usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST
+    });
+    device.queue.writeBuffer(indexBuffer, 0, geometry.indices);
+
     // 3. uniformBuffer：
     //    - size: UNIFORM_BUFFER_SIZE (192 Bytes)
     //    - usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    const uniformBuffer = device.createBuffer({
+      label: 'uniform buffer',
+      size: UNIFORM_BUFFER_SIZE,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
 
     // TODO [4] 创建 GPUBindGroup 将 uniformBuffer 绑定到 @group(0) @binding(0)：
     // - layout: this.bindGroupLayout（若管线使用 layout: 'auto'，可用 this.pipeline.getBindGroupLayout(0)）
     // - entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+    const bindGroup = device.createBindGroup({
+      label: 'bind group',
+      layout: this.bindGroupLayout,
+      entries: [
+        {
+          binding: 0,
+          resource: { buffer: uniformBuffer },
+        },
+      ],
+    })
 
     // TODO 完成 [3] 和 [4] 后，组装 RenderableMesh 对象推入 this.meshes 并返回，最后删掉下方的 throw：
     // const modelMatrix = new Float32Array(16);
@@ -132,11 +222,24 @@ export class ToonRenderer {
     // };
     // this.meshes.push(mesh);
     // return mesh;
+    const modelMatrix = new Float32Array(16);
+    mat4.identity(modelMatrix);
 
-    void geometry;
-    void colors;
-    void visible;
-    throw new Error('TODO: 请先在 src/renderer/toonRenderer.ts 中完成构造函数与 addMesh() 的填空实现！');
+    const mesh: RenderableMesh = {
+      vertexBuffer,
+      indexBuffer,
+      indexCount: geometry.indexCount,
+      uniformBuffer,
+      uniformData: new Float32Array(UNIFORM_FLOAT_COUNT),
+      bindGroup,
+      modelMatrix,
+      baseColor: [...colors.baseColor],
+      shadowColor: [...colors.shadowColor],
+      visible,
+    };
+    this.meshes.push(mesh);
+    
+    return mesh;
   }
 
   setLightDirection(x: number, y: number, z: number): void {
@@ -151,22 +254,7 @@ export class ToonRenderer {
     const vpMatrix = camera.getViewProjectionMatrix(this.gpu.getAspect());
     const cameraPos = camera.getPosition();
 
-    // 预留常量与变量引用（填空完成后可移除下方 void 语句）
-    void device;
-    void context;
-    void this.pipeline;
-    void vpMatrix;
-    void cameraPos;
-    void mat4;
-    void this.lightDir;
-    void OFFSET_MVP_MATRIX;
-    void OFFSET_MODEL_MATRIX;
-    void OFFSET_LIGHT_DIR;
-    void OFFSET_CAMERA_POS;
-    void OFFSET_BASE_COLOR;
-    void OFFSET_SHADOW_COLOR;
-
-    // TODO [5] 遍历所有可见网格（mesh.visible === true），按 16 字节对齐偏移打包 Uniform 并写入 GPU：
+    // [5] 遍历所有可见网格（mesh.visible === true），按 16 字节对齐偏移打包 Uniform 并写入 GPU：
     // - 计算 MVP 矩阵：mat4.multiply(vpMatrix, mesh.modelMatrix, mesh.uniformData.subarray(OFFSET_MVP_MATRIX, 16))
     // - 写入 modelMatrix 到 OFFSET_MODEL_MATRIX (float 16..32)
     // - 写入 this.lightDir 到 OFFSET_LIGHT_DIR (float 32..35，第 35 位填 0 作为 padding)
@@ -174,8 +262,26 @@ export class ToonRenderer {
     // - 写入 mesh.baseColor 到 OFFSET_BASE_COLOR (float 40..44)
     // - 写入 mesh.shadowColor 到 OFFSET_SHADOW_COLOR (float 44..48)
     // - 调用 device.queue.writeBuffer(mesh.uniformBuffer, 0, mesh.uniformData)
+    for(const mesh of this.meshes){
+      if(!mesh.visible){
+        continue;
+      }
 
-    // TODO [6] 创建 CommandEncoder、开启 RenderPass 并提交索引绘制指令：
+      mat4.multiply(vpMatrix, mesh.modelMatrix, mesh.uniformData.subarray(OFFSET_MVP_MATRIX, 16));
+      
+      mesh.uniformData.set(mesh.modelMatrix, OFFSET_MODEL_MATRIX); // [16..32)
+      mesh.uniformData.set(this.lightDir, OFFSET_LIGHT_DIR);       // [32..35)
+      mesh.uniformData[OFFSET_LIGHT_DIR + 3] = 0;                  // [35] 4B padding
+      mesh.uniformData.set(cameraPos, OFFSET_CAMERA_POS);          // [36..39)
+      mesh.uniformData[OFFSET_CAMERA_POS + 3] = 0;                 // [39] 4B padding
+      mesh.uniformData.set(mesh.baseColor, OFFSET_BASE_COLOR);     // [40..44)
+      mesh.uniformData.set(mesh.shadowColor, OFFSET_SHADOW_COLOR); // [44..48)
+
+      device.queue.writeBuffer(mesh.uniformBuffer, 0, mesh.uniformData);
+    }
+
+
+    // [6] 创建 CommandEncoder、开启 RenderPass 并提交索引绘制指令：
     // 1. const encoder = device.createCommandEncoder()
     // 2. const pass = encoder.beginRenderPass({
     //      colorAttachments: [{
@@ -198,6 +304,37 @@ export class ToonRenderer {
     //    - pass.setIndexBuffer(mesh.indexBuffer, 'uint32')
     //    - pass.drawIndexed(mesh.indexCount)
     // 5. pass.end() 并调用 device.queue.submit([encoder.finish()])
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{
+        view: context.getCurrentTexture().createView(),
+        clearValue: { r: 0.11, g: 0.12, b: 0.16, a: 1.0 },
+        loadOp: 'clear',
+        storeOp: 'store',
+      }],
+      depthStencilAttachment: {
+        view: this.gpu.getDepthTextureView(),
+        depthClearValue: 1.0,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'store',
+      },
+    });
+    pass.setPipeline(this.pipeline);
+
+    for(const mesh of this.meshes){
+      if(!mesh.visible){
+        continue;
+      }
+
+      pass.setBindGroup(0, mesh.bindGroup);
+      pass.setVertexBuffer(0, mesh.vertexBuffer);
+      pass.setIndexBuffer(mesh.indexBuffer, 'uint32');
+      pass.drawIndexed(mesh.indexCount);
+    }
+
+    pass.end();
+
+    device.queue.submit([encoder.finish()]);
   }
 
   destroy(): void {

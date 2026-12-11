@@ -81,8 +81,8 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4f {
   let rim = smoothstep(0.65, 0.72, 1.0 - vision_normal_cos) * shader_light;
 
   // - 硬高光：计算半程向量 H = normalize(L + V)，对 pow(max(dot(N, H), 0.0), shininess) 做 smoothstep 硬切
-  let half = normalize(to_light_unit_normal + vision_unit);
-  let phon = pow(max(dot(half, unit_point_normal), 0.0), 32.0);
+  let half_vec = normalize(to_light_unit_normal + vision_unit);
+  let phon = pow(max(dot(half_vec, unit_point_normal), 0.0), 32.0);
   let spec = smoothstep(0.48, 0.52, phon) * shader_light;
 
   _ = input;
