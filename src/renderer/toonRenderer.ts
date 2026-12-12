@@ -254,7 +254,72 @@ export class ToonRenderer {
       });
     }
 
-    // TODO 第 6 步：遍历 scene.nodes 与 mesh.primitives，构建 this.drawList
+    // 6. 构建可渲染图元列表 this.drawList
+    for (let nodeIndex = 0; nodeIndex < scene.nodes.length; nodeIndex++) {
+      const node = scene.nodes[nodeIndex];
+      if (node.meshIndex === undefined) {
+        continue;
+      }
+
+      const mesh = scene.meshes[node.meshIndex];
+      if (!mesh) {
+        continue;
+      }
+
+      for (let primIndex = 0; primIndex < mesh.primitives.length; primIndex++) {
+        const prim = mesh.primitives[primIndex];
+        if (prim.indexCount === 0 || prim.vertices.byteLength === 0) {
+          continue;
+        }
+
+        const vertexBuffer = device.createBuffer({
+          label: `VBO (${node.name} / ${mesh.name}#${primIndex})`,
+          size: prim.vertices.byteLength,
+          usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+        });
+        device.queue.writeBuffer(vertexBuffer, 0, prim.vertices);
+
+        const indexBuffer = device.createBuffer({
+          label: `IBO (${node.name} / ${mesh.name}#${primIndex})`,
+          size: prim.indices.byteLength,
+          usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+        });
+        device.queue.writeBuffer(indexBuffer, 0, prim.indices);
+
+        const uniformBuffer = device.createBuffer({
+          label: `UBO (${node.name} / ${mesh.name}#${primIndex})`,
+          size: UNIFORM_BUFFER_SIZE,
+          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+
+        const uniformBindGroup = device.createBindGroup({
+          label: `Uniform BindGroup (${node.name} / ${mesh.name}#${primIndex})`,
+          layout: this.uniformBindGroupLayout,
+          entries: [
+            {
+              binding: 0,
+              resource: { buffer: uniformBuffer },
+            },
+          ],
+        });
+
+        const materialIndex =
+          prim.materialIndex !== undefined && prim.materialIndex < this.gpuMaterials.length
+            ? prim.materialIndex
+            : 0;
+
+        this.drawList.push({
+          nodeIndex,
+          materialIndex,
+          vertexBuffer,
+          indexBuffer,
+          indexCount: prim.indexCount,
+          uniformBuffer,
+          uniformData: new Float32Array(UNIFORM_FLOAT_COUNT),
+          uniformBindGroup,
+        });
+      }
+    }
   }
 
   getCurrentScene(): ParsedGlbScene | null {
@@ -297,33 +362,89 @@ export class ToonRenderer {
    *    - pass.end() 并提交 device.queue.submit([encoder.finish()])
    */
   render(camera: OrbitCamera): void {
-    const { device, context } = this.gpu;
-    const vpMatrix = camera.getViewProjectionMatrix(this.gpu.getAspect());
-    const cameraPos = camera.getPosition();
-
-    // 预留引用防止 TS unused 报错（填空完成后可删除下方 void）
-    void device;
-    void context;
-    void this.pipeline;
-    void this.lightDir;
-    void vpMatrix;
-    void cameraPos;
-    void mat4;
-    void updateWorldMatrices;
-    void OFFSET_MVP_MATRIX;
-    void OFFSET_MODEL_MATRIX;
-    void OFFSET_NORMAL_MATRIX;
-    void OFFSET_LIGHT_DIR;
-    void OFFSET_CAMERA_POS;
-    void OFFSET_BASE_COLOR;
-    void OFFSET_SHADOW_COLOR;
-
     if (!this.currentScene || this.drawList.length === 0) {
       return;
     }
 
-    // TODO [作业 3-3] 在此处实现场景图更新、Uniform 打包上传及双 BindGroup 索引绘制
-    throw new Error('TODO [作业 3-3]: 请在 src/renderer/toonRenderer.ts 中实现 render()');
+    const { device, context } = this.gpu;
+    const vpMatrix = camera.getViewProjectionMatrix(this.gpu.getAspect());
+    const cameraPos = camera.getPosition();
+
+    // 1. 级联更新场景图中全部节点的 worldMatrix
+    updateWorldMatrices(
+      this.currentScene.nodes,
+      this.currentScene.rootNodeIndices,
+      this.currentScene.rootTransform,
+    );
+
+    // 2. 打包并上传每个图元专属的 256B Uniform Buffer
+    const invModelMatrix = new Float32Array(16);
+    for (const draw of this.drawList) {
+      const modelMatrix = this.currentScene.nodes[draw.nodeIndex].worldMatrix;
+      const material = this.gpuMaterials[draw.materialIndex];
+      const u = draw.uniformData;
+
+      // [0..64B] mvpMatrix = vpMatrix * modelMatrix
+      mat4.multiply(vpMatrix, modelMatrix, u.subarray(OFFSET_MVP_MATRIX, OFFSET_MVP_MATRIX + 16));
+      // [64..128B] modelMatrix
+      u.set(modelMatrix, OFFSET_MODEL_MATRIX);
+      // [128..192B] normalMatrix = transpose(inverse(modelMatrix))
+      mat4.inverse(modelMatrix, invModelMatrix);
+      mat4.transpose(invModelMatrix, u.subarray(OFFSET_NORMAL_MATRIX, OFFSET_NORMAL_MATRIX + 16));
+
+      // [192..208B] lightDir + 4B pad
+      u[OFFSET_LIGHT_DIR + 0] = this.lightDir[0];
+      u[OFFSET_LIGHT_DIR + 1] = this.lightDir[1];
+      u[OFFSET_LIGHT_DIR + 2] = this.lightDir[2];
+      u[OFFSET_LIGHT_DIR + 3] = 0;
+
+      // [208..224B] cameraPos + 4B pad
+      u[OFFSET_CAMERA_POS + 0] = cameraPos[0];
+      u[OFFSET_CAMERA_POS + 1] = cameraPos[1];
+      u[OFFSET_CAMERA_POS + 2] = cameraPos[2];
+      u[OFFSET_CAMERA_POS + 3] = 0;
+
+      // [224..240B] baseColor & [240..256B] shadowColor
+      u.set(material.baseColorFactor, OFFSET_BASE_COLOR);
+      u.set(material.shadowColor, OFFSET_SHADOW_COLOR);
+
+      device.queue.writeBuffer(draw.uniformBuffer, 0, u);
+    }
+
+    // 3. 录制并提交 RenderPass（双 BindGroup 索引绘制）
+    const encoder = device.createCommandEncoder({
+      label: 'ToonRenderer RenderPass Encoder',
+    });
+
+    const pass = encoder.beginRenderPass({
+      label: 'Toon Main RenderPass',
+      colorAttachments: [
+        {
+          view: context.getCurrentTexture().createView(),
+          clearValue: { r: 0.08, g: 0.09, b: 0.13, a: 1.0 },
+          loadOp: 'clear',
+          storeOp: 'store',
+        },
+      ],
+      depthStencilAttachment: {
+        view: this.gpu.getDepthTextureView(),
+        depthClearValue: 1.0,
+        depthLoadOp: 'clear',
+        depthStoreOp: 'store',
+      },
+    });
+
+    pass.setPipeline(this.pipeline);
+    for (const draw of this.drawList) {
+      pass.setBindGroup(0, draw.uniformBindGroup);
+      pass.setBindGroup(1, this.gpuMaterials[draw.materialIndex].bindGroup);
+      pass.setVertexBuffer(0, draw.vertexBuffer);
+      pass.setIndexBuffer(draw.indexBuffer, 'uint32');
+      pass.drawIndexed(draw.indexCount);
+    }
+    pass.end();
+
+    device.queue.submit([encoder.finish()]);
   }
 
   /**
