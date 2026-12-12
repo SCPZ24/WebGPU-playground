@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101f3d" />
+  <link rel="icon" href="data:," />
+  <title>风起之湖 · WebGPU</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #101f3d; color: #e2f6ff; font: 14px/1.8 system-ui, sans-serif; }
+    canvas { display: block; width: min(100vw, 230dvh); height: 100dvh; margin-inline: auto; }
+    output { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 8vw; letter-spacing: .14em; white-space: pre-wrap; overflow-wrap: anywhere }
+    [data-ready] output { display: none }
+  </style>
+</head>
+<body>
+  <canvas aria-label="风起之湖，WebGPU 动态风景。T 切换晴昼与黄昏，B 对比材质，空格暂停，F 切换全屏。"></canvas>
+  <output>正在加载湖畔风景…</output>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

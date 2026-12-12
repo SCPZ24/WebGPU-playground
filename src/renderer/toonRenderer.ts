@@ -216,18 +216,45 @@ export class ToonRenderer {
     this.currentScene = scene;
 
     // [作业 3-2] 在此处实现多材质贴图上传、BindGroup 构建与图元 GPU 缓冲创建
-    this.clearScene();
-    this.currentScene = scene;
-
     if(!this.whiteFallbackTexture) this.whiteFallbackTexture = createWhiteFallbackTexture(device);
     if(!this.defaultSampler) this.defaultSampler = createDefaultSampler(device);
 
-    const textures = [];
-    for(const [index, image] of scene.images.entries()){
-      if(image){
-        textures[index] = (createTextureFromImageBitmap(device, image, true));
-      }
+    const textures: (GPUTexture | null)[] = scene.images.map((image) => {
+      if(!image) return null;
+      const texture = createTextureFromImageBitmap(device, image, true);
+      this.gpuTextures.push(texture);
+      return texture;
+    });
+
+    // 5. 构建材质 BindGroup（@group(1)）
+    const sourceMaterials = scene.materials.length > 0 ? scene.materials: [
+            {
+              name: 'DefaultMaterial',
+              baseColorFactor: [1, 1, 1, 1] as [number, number, number, number],
+            },
+          ];
+
+    for (const mat of sourceMaterials) {
+      const tex = mat.baseColorTextureIndex !== undefined ?
+      (textures[mat.baseColorTextureIndex] ?? this.whiteFallbackTexture): this.whiteFallbackTexture;
+
+      const bindGroup = device.createBindGroup({
+        label: `Material BindGroup (${mat.name})`,
+        layout: this.materialBindGroupLayout,
+        entries: [
+          { binding: 0, resource: this.defaultSampler },
+          { binding: 1, resource: tex.createView() },
+        ],
+      });
+
+      this.gpuMaterials.push({
+        baseColorFactor: mat.baseColorFactor,
+        shadowColor: DEFAULT_SHADOW_TINT,
+        bindGroup,
+      });
     }
+
+    // TODO 第 6 步：遍历 scene.nodes 与 mesh.primitives，构建 this.drawList
   }
 
   getCurrentScene(): ParsedGlbScene | null {
