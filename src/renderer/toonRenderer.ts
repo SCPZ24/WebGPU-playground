@@ -57,7 +57,7 @@ export interface GpuPrimitiveDraw {
 /**
  * 阶段二作业 3：多节点 / 多材质三渲二渲染器
  * 保留了你 Step 1 完成的 ShaderModule、@group(0) 布局与管线骨架，
- * 请按文件中的 TODO [作业 3-1] ~ TODO [作业 3-3] 顺序升级为场景图 + 材质贴图管线。
+ * 请按文件中的 [作业 3-1] ~ [作业 3-3] 顺序升级为场景图 + 材质贴图管线。
  */
 export class ToonRenderer {
   private readonly gpu: GPUCore;
@@ -100,7 +100,7 @@ export class ToonRenderer {
       ],
     });
 
-    // TODO [作业 3-1] 扩展 @group(1) 材质绑定组布局（Sampler + Texture2D）并接入管线：
+    // [作业 3-1] 扩展 @group(1) 材质绑定组布局（Sampler + Texture2D）并接入管线：
     // 1. 创建 this.materialBindGroupLayout = device.createBindGroupLayout({
     //      label: 'material bind group layout (@group(1))',
     //      entries: [
@@ -108,13 +108,27 @@ export class ToonRenderer {
     //        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
     //      ],
     //    });
+    this.materialBindGroupLayout = device.createBindGroupLayout({
+      label: 'material bind group layout (@group(1))',
+      entries:[
+        {
+          binding: 0,
+          visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' },
+        },
+        {
+          binding: 1,
+          visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' },
+        },
+      ],
+    })
+
     // 2. 将下方 pipelineLayout 的 bindGroupLayouts 扩展为：
     //    [this.uniformBindGroupLayout, this.materialBindGroupLayout]
     //    （提示：显式声明两组 BindGroupLayout 即使在 toon.wgsl 尚未取消 @group(1) 注释前也能合法创建管线；
     //     若偏好 layout: 'auto'，则需先完成作业 4 再用 this.pipeline.getBindGroupLayout(1)）
     const pipelineLayout = device.createPipelineLayout({
       label: 'toon pipeline layout',
-      bindGroupLayouts: [this.uniformBindGroupLayout],
+      bindGroupLayouts: [this.uniformBindGroupLayout, this.materialBindGroupLayout],
     });
 
     // 保留 Step 1 的 3D 渲染管线配置（32B 交错顶点、背面剔除、depth24plus 深度测试）
@@ -201,23 +215,19 @@ export class ToonRenderer {
     this.clearScene();
     this.currentScene = scene;
 
-    // 预留引用防止 TS unused 报错（填空完成后可删除下方 void）
-    void device;
-    void this.materialBindGroupLayout;
-    void this.whiteFallbackTexture;
-    void this.defaultSampler;
-    void this.gpuTextures;
-    void this.gpuMaterials;
-    void this.drawList;
-    void createWhiteFallbackTexture;
-    void createDefaultSampler;
-    void createTextureFromImageBitmap;
-    void UNIFORM_BUFFER_SIZE;
-    void UNIFORM_FLOAT_COUNT;
-    void DEFAULT_SHADOW_TINT;
+    // [作业 3-2] 在此处实现多材质贴图上传、BindGroup 构建与图元 GPU 缓冲创建
+    this.clearScene();
+    this.currentScene = scene;
 
-    // TODO [作业 3-2] 在此处实现多材质贴图上传、BindGroup 构建与图元 GPU 缓冲创建
-    throw new Error('TODO [作业 3-2]: 请在 src/renderer/toonRenderer.ts 中实现 loadScene()');
+    if(!this.whiteFallbackTexture) this.whiteFallbackTexture = createWhiteFallbackTexture(device);
+    if(!this.defaultSampler) this.defaultSampler = createDefaultSampler(device);
+
+    const textures = [];
+    for(const [index, image] of scene.images.entries()){
+      if(image){
+        textures[index] = (createTextureFromImageBitmap(device, image, true));
+      }
+    }
   }
 
   getCurrentScene(): ParsedGlbScene | null {

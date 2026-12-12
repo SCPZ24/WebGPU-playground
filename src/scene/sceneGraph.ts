@@ -70,10 +70,23 @@ export function updateWorldMatrices(
   rootIndices: number[],
   rootTransform?: Mat4,
 ): void {
-  void nodes;
-  void rootIndices;
-  void rootTransform;
 
-  // TODO [作业 2] 在此处实现场景图 DFS 递归级联计算 worldMatrix
-  throw new Error('TODO [作业 2]: 请在 src/scene/sceneGraph.ts 中实现 updateWorldMatrices()');
+  // [作业 2] 在此处实现场景图 DFS 递归级联计算 worldMatrix
+  function dfs(node: SceneNode, cur_matrix: Mat4): void{
+    if(!node){
+      return;
+    }
+
+    mat4.multiply(cur_matrix, node.localMatrix, node.worldMatrix);
+
+    for(const child_node of node.children){
+      dfs(nodes[child_node], node.worldMatrix);
+    }
+  }
+  
+  const root_matrix: Float32Array = rootTransform ? rootTransform : mat4.identity();
+
+  for(const root_idx of rootIndices){
+    dfs(nodes[root_idx], root_matrix);
+  }
 }

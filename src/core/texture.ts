@@ -1,8 +1,62 @@
 import mipmapShaderCode from '../shaders/mipmap.wgsl?raw';
 
-// 提示：可在模块顶部使用 WeakMap<GPUDevice, ...> 缓存 Mipmap 生成用的 RenderPipeline 和 Sampler，
-// 避免每次调用 generateMipmaps() 都重复编译着色器和创建管线。
-void mipmapShaderCode;
+interface MipmapCacheEntry {
+  sampler: GPUSampler;
+  shaderModule: GPUShaderModule;
+  pipelines: Map<GPUTextureFormat, GPURenderPipeline>;
+}
+
+/**
+ * 模块级缓存：按 GPUDevice（及目标纹理格式）缓存 Mipmap 生成用的稳定对象
+ * （Sampler、ShaderModule、RenderPipeline），避免重复编译着色器与创建管线。
+ * 使用 WeakMap 保证 device 被销毁/回收时不会造成内存泄漏。
+ */
+const mipmapCache = new WeakMap<GPUDevice, MipmapCacheEntry>();
+
+function getMipmapResources(
+  device: GPUDevice,
+  format: GPUTextureFormat,
+): { sampler: GPUSampler; pipeline: GPURenderPipeline } {
+  let entry = mipmapCache.get(device);
+  if (!entry) {
+    entry = {
+      sampler: device.createSampler({
+        label: 'Mipmap Linear Sampler',
+        minFilter: 'linear',
+        magFilter: 'linear',
+      }),
+      shaderModule: device.createShaderModule({
+        label: 'Mipmap Blit Shader',
+        code: mipmapShaderCode,
+      }),
+      pipelines: new Map(),
+    };
+    mipmapCache.set(device, entry);
+  }
+
+  let pipeline = entry.pipelines.get(format);
+  if (!pipeline) {
+    pipeline = device.createRenderPipeline({
+      label: `Mipmap Blit Pipeline (${format})`,
+      layout: 'auto',
+      vertex: {
+        module: entry.shaderModule,
+        entryPoint: 'vs_main',
+      },
+      fragment: {
+        module: entry.shaderModule,
+        entryPoint: 'fs_main',
+        targets: [{ format }],
+      },
+      primitive: {
+        topology: 'triangle-list',
+      },
+    });
+    entry.pipelines.set(format, pipeline);
+  }
+
+  return { sampler: entry.sampler, pipeline };
+}
 
 /**
  * 辅助工具：计算给定宽高纹理的完整 Mipmap 层级数
@@ -35,10 +89,25 @@ export function computeMipLevelCount(width: number, height: number): number {
  * 3. 返回该 texture。
  */
 export function createWhiteFallbackTexture(device: GPUDevice): GPUTexture {
-  void device;
+  // [作业 1-1] 创建并上传 1x1 纯白 rgba8unorm 纹理
 
-  // TODO [作业 1-1] 创建并上传 1x1 纯白 rgba8unorm 纹理
-  throw new Error('TODO [作业 1-1]: 请在 src/core/texture.ts 中实现 createWhiteFallbackTexture()');
+  const texture = device.createTexture({
+    label: 'white texture (fallback)',
+    size: [1, 1, 1],
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+
+  const data = new Uint8Array([255, 255, 255, 255]);
+
+  device.queue.writeTexture(
+    { texture },
+    data,
+    { bytesPerRow: 4, rowsPerImage: 1},
+    { width: 1, height: 1, depthOrArrayLayers: 1},
+  );
+
+  return texture;
 }
 
 /**
@@ -59,10 +128,17 @@ export function createWhiteFallbackTexture(device: GPUDevice): GPUTexture {
  * 2. 返回该 sampler。
  */
 export function createDefaultSampler(device: GPUDevice): GPUSampler {
-  void device;
 
-  // TODO [作业 1-2] 创建默认 GPUSampler
-  throw new Error('TODO [作业 1-2]: 请在 src/core/texture.ts 中实现 createDefaultSampler()');
+  // [作业 1-2] 创建默认 GPUSampler
+  return device.createSampler({
+    label: 'default material sampler',
+    addressModeU: 'repeat',
+    addressModeV: 'repeat',
+    magFilter: 'linear',
+    minFilter: 'linear',
+    mipmapFilter: 'linear',
+    maxAnisotropy: 4,
+  });
 }
 
 /**
@@ -93,12 +169,29 @@ export function createTextureFromImageBitmap(
   bitmap: ImageBitmap,
   generateMips = true,
 ): GPUTexture {
-  void device;
-  void bitmap;
-  void generateMips;
 
-  // TODO [作业 1-3] 创建支持 Mipmap 的 GPUTexture 并上传 ImageBitmap
-  throw new Error('TODO [作业 1-3]: 请在 src/core/texture.ts 中实现 createTextureFromImageBitmap()');
+  // [作业 1-3] 创建支持 Mipmap 的 GPUTexture 并上传 ImageBitmap
+  const mip_level_count = generateMips ? computeMipLevelCount(bitmap.width, bitmap.height) : 1;
+
+  const texture = device.createTexture({
+    label: 'leveled bitmap',
+    size: [bitmap.width, bitmap.height, 1],
+    mipLevelCount: mip_level_count,
+    format: 'rgba8unorm',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+  });
+
+  device.queue.copyExternalImageToTexture(
+    { source: bitmap },
+    { texture },
+    [bitmap.width, bitmap.height],
+  );
+
+  if(generateMips && mip_level_count > 1){
+    generateMipmaps(device, texture);
+  }
+
+  return texture;
 }
 
 /**
@@ -126,9 +219,50 @@ export function createTextureFromImageBitmap(
  * 4. device.queue.submit([encoder.finish()])。
  */
 export function generateMipmaps(device: GPUDevice, texture: GPUTexture): void {
-  void device;
-  void texture;
+  if (texture.mipLevelCount <= 1) {
+    return;
+  }
 
-  // TODO [作业 1-4] 使用 mipmap.wgsl 逐级渲染生成 Mipmap
-  throw new Error('TODO [作业 1-4]: 请在 src/core/texture.ts 中实现 generateMipmaps()');
+  // [作业 1-4] 使用 mipmap.wgsl 逐级渲染生成 Mipmap
+  const { sampler, pipeline } = getMipmapResources(device, texture.format);
+  const bindGroupLayout = pipeline.getBindGroupLayout(0);
+
+  const encoder = device.createCommandEncoder({
+    label: 'Generate Mipmaps',
+  });
+
+  for (let level = 1; level < texture.mipLevelCount; level++) {
+    const srcView = texture.createView({
+      baseMipLevel: level - 1,
+      mipLevelCount: 1,
+    });
+    const dstView = texture.createView({
+      baseMipLevel: level,
+      mipLevelCount: 1,
+    });
+
+    const bindGroup = device.createBindGroup({
+      layout: bindGroupLayout,
+      entries: [
+        { binding: 0, resource: sampler },
+        { binding: 1, resource: srcView },
+      ],
+    });
+
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [
+        {
+          view: dstView,
+          loadOp: 'clear',
+          storeOp: 'store',
+        },
+      ],
+    });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.draw(3);
+    pass.end();
+  }
+
+  device.queue.submit([encoder.finish()]);
 }
