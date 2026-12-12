@@ -12,11 +12,14 @@
     canvas { display: block; width: min(100vw, 230dvh); height: 100dvh; margin-inline: auto; }
     output { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 8vw; letter-spacing: .14em; white-space: pre-wrap; overflow-wrap: anywhere }
     [data-ready] output { display: none }
+    #toast { position: fixed; right: 16px; bottom: 16px; padding: 6px 12px; border-radius: 999px; background: rgba(16,31,61,.72); backdrop-filter: blur(8px); font-size: 12px; letter-spacing: .08em; pointer-events: none; opacity: 0; transition: opacity .35s }
+    #toast[data-show] { opacity: 1 }
   </style>
 </head>
 <body>
-  <canvas aria-label="风起之湖，WebGPU 动态风景。T 切换晴昼与黄昏，B 对比材质，空格暂停，F 切换全屏。"></canvas>
+  <canvas aria-label="风起之湖，WebGPU 动态风景。T 切换晴昼与黄昏，B 对比材质，P 切换功耗模式，空格暂停，F 切换全屏。"></canvas>
   <output>正在加载湖畔风景…</output>
+  <aside id="toast" aria-live="polite"></aside>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

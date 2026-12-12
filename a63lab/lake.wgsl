@@ -81,17 +81,21 @@ fn scene(st: vec2f, uv: vec2f) -> vec4f {
   let ink = textureSampleLevel(village,linear,st,0.);
   if (frame.mode==1. || (uv.x>.193 && uv.x<.798) || uv.y>1.) {return ink;}
   // Small disk of confusion on the two framing trees and rocks only.
+  let low = frame.low > .5;
+  let taps = select(12, 6, low);
+  let stepScale = select(1., 2., low);
   var sum = ink;
   var near = ink.a<0.;
-  for (var i=0; i<12; i++) {
-    let a = f32(i)*2.4;
-    let delta = vec2f(cos(a)/aspect,sin(a))*sqrt(f32(i)+1.)*.00103;
+  for (var i=0; i<taps; i++) {
+    let fi = f32(i)*stepScale;
+    let a = fi*2.4;
+    let delta = vec2f(cos(a)/aspect,sin(a))*sqrt(fi+1.)*.00103;
     let tap = textureSampleLevel(village,linear,st+delta*frame.scale,0.);
     near = near || tap.a<0.;
     sum += vec4f(tap.rgb,abs(tap.a));
   }
   sum.a += abs(ink.a)-ink.a;
-  return select(ink,sum/13.,near);
+  return select(ink,sum/f32(taps+1),near);
 }
 @fragment fn composite(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let st = pos.xy/frame.size;
@@ -104,5 +108,5 @@ fn scene(st: vec2f, uv: vec2f) -> vec4f {
     else {back = mix(back,vec3f(.06,.15,.36),.84*swifts(uv));}
     c += back*(1.-abs(ink.a));
   }
-  return vec4f(c,1);
+  return vec4f(max(c,vec3f(0.)),1);
 }

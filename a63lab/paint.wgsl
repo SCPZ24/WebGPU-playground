@@ -14,6 +14,9 @@ fn sunlight(p: vec3f) -> f32 {
   let q = projectLight(p);
   let st = q.xy*vec2f(.5,-.5)+.5;
   if (any(abs(q.xy)>vec2f(.998))) {return 1.;}
+  if (frame.low > .5) {
+    return textureSampleCompareLevel(shadowMap,compare,st,q.z-.00085);
+  }
   var s = 0.;
   let texel = 1./vec2f(textureDimensions(shadowMap));
   for(var i=0u;i<4u;i++) {
@@ -76,8 +79,8 @@ fn spin(v: vec3f, pivot: vec3f, axis: vec3f, angle: f32) -> vec3f {
 
 fn leafCard(m: u32) -> bool {return m==63u || m==66u || m>=81u;}
 @fragment fn castShadow(v: Varying) {
-  if(v.id==9u || leafCard(v.id) || any(v.uv<vec2f(0)) || any(v.uv>vec2f(1)) ||
-     textureSampleLevel(sheet,linear,v.uv,0.).a<.43) {discard;}
+  if(v.id==9u || leafCard(v.id) || any(v.uv<vec2f(0)) || any(v.uv>vec2f(1))) {discard;}
+  if(textureSampleLevel(sheet,linear,v.uv,0.).a<.43) {discard;}
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
@@ -85,17 +88,17 @@ fn leafCard(m: u32) -> bool {return m==63u || m==66u || m>=81u;}
   let canopy = v.id==63u && v.film.y<.52;
   if(canopy){
     let drift = vec2f(.22,.09)*sin(frame.time*1.3);
-    sampleUV += .006*(fbm(v.film*vec2f(103,64)+drift)-.5);
+    sampleUV += .006*(fbmFast(v.film*vec2f(103,64)+drift)-.5);
   }
-  let ink = textureSampleLevel(sheet,linear,sampleUV,0.);
-  let offset = vec2f(-4.,-7.)/vec2f(textureDimensions(sheet));
-  let edge = 1.-textureSampleLevel(sheet,linear,sampleUV+offset,0.).a;
+  let ink = textureSample(sheet,linear,sampleUV);
   if (ink.a<.39 || any(v.uv<vec2f(0)) || any(v.uv>vec2f(1))) { discard; }
   let m = v.id;
   let uv = v.film;
   var c = ink.rgb/ink.a;
   if(m==3u) { c *= vec3f(.56,.33,.19)*(.65+.35*abs(v.normal.z)); }
   if(frame.mode==1.) { return vec4f(c,1); }
+  let offset = vec2f(-4.,-7.)/vec2f(textureDimensions(sheet));
+  let edge = 1.-textureSampleLevel(sheet,linear,sampleUV+offset,0.).a;
   let l = lum(c);
   let n = normalize(v.normal);
   let lighting = dot(n,direction());
@@ -103,7 +106,7 @@ fn leafCard(m: u32) -> bool {return m==63u || m==66u || m>=81u;}
   let visibility = select(sunlight(v.pos),1.,leaf);
   var green = smoothstep(.001,.093,c.g-c.r)*smoothstep(.013,.125,c.g-c.b);
   if (m==26u || m==27u || m==28u || m==61u) { green = 0.; }
-  let pattern = fbm(uv*vec2f(46.,36.)+.14*sin(frame.time*.55));
+  let pattern = fbmFast(uv*vec2f(46.,36.)+.14*sin(frame.time*.55));
   let patches = smoothstep(.48,.54,pattern);
   let glare = 1.-smoothstep(.095,.42,distance(uv*vec2f(aspect,1),sun()*vec2f(aspect,1)));
   // Separate warm paper and ink; compress dark pencil marks into chromatic blues.
@@ -118,7 +121,8 @@ fn leafCard(m: u32) -> bool {return m==63u || m==66u || m>=81u;}
     c = mix(vec3f(.196,.135,.201),vec3f(.94,.55,.238),.21+.79*smoothstep(.16,.22,abs(lighting)))*ink.rgb;
   }
   if (leaf || green>.0) {
-    let detail = fbm(uv*vec2f(205.,134.)+.15*sin(frame.time*.8));
+    var detail = pattern;
+    if (frame.low <= .5) { detail = fbm(uv*vec2f(205.,134.)+.15*sin(frame.time*.8)); }
     let a = l+.087*patches+.205*glare+.25*(detail-.5);
     let deep = vec3f(.017,.066,.151)+vec3f(.045,.48,.45)*l;
     let mid = vec3f(.004,.32,.314)+vec3f(.27,.54,-.066)*l;

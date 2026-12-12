@@ -81,6 +81,51 @@ export async function loadScene(device: GPUDevice, onProgress: (n: number) => vo
   }
   const vertex = upload(new Float32Array(vertices), GPUBufferUsage.VERTEX)
   const index = upload(new Uint32Array(batches.flat()), GPUBufferUsage.INDEX)
+  const mipModule = device.createShaderModule({
+    label: 'mipmap',
+    code: `
+      struct Out { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
+      @group(0) @binding(0) var s: sampler;
+      @group(0) @binding(1) var t: texture_2d<f32>;
+      @vertex fn vs(@builtin(vertex_index) i: u32) -> Out {
+        let xy = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+        return Out(vec4f(xy * 2. - 1., 0., 1.), vec2f(xy.x, 1. - xy.y));
+      }
+      @fragment fn fs(v: Out) -> @location(0) vec4f {
+        return textureSampleLevel(t, s, v.uv, 0.);
+      }
+    `,
+  })
+  const mipPipeline = await device.createRenderPipelineAsync({
+    label: 'mipmap', layout: 'auto',
+    vertex: { module: mipModule, entryPoint: 'vs' },
+    fragment: { module: mipModule, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+  })
+  const mipSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
+  function generateMipmaps(texture: GPUTexture, mipLevelCount: number) {
+    if (mipLevelCount <= 1) return
+    const cmd = device.createCommandEncoder()
+    for (let level = 1; level < mipLevelCount; level++) {
+      const group = device.createBindGroup({
+        layout: mipPipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: mipSampler },
+          { binding: 1, resource: texture.createView({ baseMipLevel: level - 1, mipLevelCount: 1 }) },
+        ],
+      })
+      const pass = cmd.beginRenderPass({
+        colorAttachments: [{
+          view: texture.createView({ baseMipLevel: level, mipLevelCount: 1 }),
+          loadOp: 'clear', storeOp: 'store',
+        }],
+      })
+      pass.setPipeline(mipPipeline)
+      pass.setBindGroup(0, group)
+      pass.draw(3)
+      pass.end()
+    }
+    device.queue.submit([cmd.finish()])
+  }
   const layers = []
   let first = 0
   for (const [i, batch] of batches.entries()) {
@@ -91,13 +136,15 @@ export async function loadScene(device: GPUDevice, onProgress: (n: number) => vo
     const s = extras?.scale ?? 1
     const [x,y,r,b] = crops[i]
     const width = (r-x)/2, height = (b-y)/2
+    const mipLevelCount = Math.floor(Math.log2(Math.max(width, height))) + 1
     const bitmap = await createImageBitmap(image, x*s,y*s,(r-x)*s,(b-y)*s, {
       resizeWidth: width, resizeHeight: height, resizeQuality: 'high', colorSpaceConversion: 'none',
     })
-    const texture = device.createTexture({size: [width, height], format: 'rgba8unorm',
+    const texture = device.createTexture({size: [width, height], mipLevelCount, format: 'rgba8unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT})
     device.queue.copyExternalImageToTexture({source: bitmap}, {texture, premultipliedAlpha: true}, [width, height])
     bitmap.close()
+    generateMipmaps(texture, mipLevelCount)
     layers.push({view: texture.createView(), first, count: batch.length})
     first += batch.length
     onProgress(Math.round((i+1)/batches.length*100))

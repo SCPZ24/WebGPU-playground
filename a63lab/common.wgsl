@@ -2,7 +2,7 @@
 const aspect = 1.77777778;
 fn sun() -> vec2f { return mix(vec2f(.303,.154),vec2f(.302,.398),frame.dusk); }
 const shore = .646;
-struct Frame { size: vec2f, time: f32, mode: f32, scale: vec2f, center: vec2f, dusk: f32 }
+struct Frame { size: vec2f, time: f32, mode: f32, scale: vec2f, center: vec2f, dusk: f32, low: f32 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var linear: sampler;
 
@@ -22,6 +22,13 @@ fn fbm(p: vec2f) -> f32 {
   let q = r*p;
   let s = r*q;
   return .54*noise(p)+.26*noise(q)+.13*noise(s)+.07*noise(r*s);
+}
+fn fbmFast(p: vec2f) -> f32 {
+  if (frame.low > .5) {
+    let r = mat2x2f(1.63,1.21,-1.21,1.63);
+    return .675*noise(p)+.325*noise(r*p);
+  }
+  return fbm(p);
 }
 fn lum(c: vec3f) -> f32 {return dot(c,vec3f(.24,.66,.1));}
 fn filmCoord(uv: vec2f) -> vec2f { return (uv-frame.center)/frame.scale+.5; }
