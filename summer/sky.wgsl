@@ -32,6 +32,7 @@ fn noon(p: vec2f) -> vec4f {
   c=mix(c,vec3f(.82,.95,1.08),smoothstep(.535,.85,.52*w+.48*ice)*.57);
   let vapor=fbm(wind/vec2f(290,94)+vec2f(47.3,ice*.67));
   c=mix(c,vec3f(.9,.98,1.05),smoothstep(.638,.78,vapor)*.9*smoothstep(45.,430.,p.y));
+  if frame.stage>2.5 && frame.stage<3.5 {return vec4f(c,0.);}
   let cloud=cumulus(p);
   return vec4f(mix(c,cloud.rgb,cloud.a),cloud.a);
 }
@@ -76,16 +77,21 @@ fn midnight(p: vec2f) -> vec4f {
   c=mix(c,vec3f(.061,.103,.246),.42*(1.-smoothstep(24.,39.,r)));
   c+=vec3f(1.42,1.62,1.67)*phase*limb;
   c+=vec3f(.26,.45,.82)*(.36*exp(-r/119.)+.34*exp(-abs(r-31.)/17.)*smoothstep(-.5,.79,dot(moon,vec2f(-.033,.02))));
+  if frame.stage>2.5 && frame.stage<3.5 {return vec4f(c,0.);}
   let low=cumulus(vec2f(p.x,p.y*1.45-643.));
   return vec4f(mix(c,low.rgb,low.a*.88),low.a);
 }
 
 @fragment fn sky(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
   let uv=pixel.xy/frame.screen;
+  if frame.stage>.5 && frame.stage<2.5 {
+    return vec4f(mix(vec3f(.43,.46,.51),vec3f(.92,.92,.92),smoothstep(.05,.95,uv.y)),0.);
+  }
   let p=design(uv);
   let q=heavens(uv);
   var col:vec4f;
   if frame.night>0. {col=midnight(q);} else {col=noon(q);}
+  if frame.stage>2.5 && frame.stage<3.5 {return col;}
   let trees=textureSampleLevel(grove,linear,atlas(p),0.);
   var leaves=trees.rgb;
   if frame.night>0. {

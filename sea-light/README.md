@@ -4,7 +4,7 @@
 
 用原生 WebGPU 和 WGSL 渲染的水下动画镜头。上级 Vite 服务运行时打开 [localhost:5190/sea-light/](http://localhost:5190/sea-light/)。请保留本目录的 `gold-splash_screen.glb`（约 85 MiB，上级 `.gitignore` 已排除 GLB）。不需要安装额外的依赖。
 
-拖动画面改变视差，双击复位，空格暂停或继续。系统开启“减少动态效果”时从静帧开始。
+拖动画面改变视差，双击复位，空格暂停或继续。系统开启“减少动态效果”时从静帧开始。`?stage=1..5&freeze` 固定机位逐步开启白模、底色、打光、环境、后期；`stage` 为空即成品。
 
 ![浏览器实拍](previews/sea-light.webp)
 

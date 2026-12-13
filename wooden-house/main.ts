@@ -21,6 +21,8 @@ function fail(error: unknown) {
 
 async function start() {
   let lowPower = new URLSearchParams(location.search).has('low')
+  // Documentary stills: ?stage=1..5 walks from clay to the finished frame.
+  const stage = Number(new URLSearchParams(location.search).get('stage') ?? 0)
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'low-power' })
   if (!adapter) throw Error('需要支持 WebGPU 的浏览器，请通过 localhost 或 HTTPS 打开。')
   const device = await adapter.requestDevice()
@@ -41,7 +43,7 @@ async function start() {
   for (const m of info.messages) if (m.type === 'error') throw Error(`WGSL ${m.lineNum}: ${m.message}`)
   const originalModule = device.createShaderModule({ code: originalShader })
   const [
-    { vertices, indices, nprStart, originalCount, shadowCount, atlas, materials, loadOriginalTextures },
+    { vertices, indices, nprStart, gardenStart, originalCount, shadowCount, atlas, materials, loadOriginalTextures },
     clouds,
   ] = await Promise.all([loadScene(device), cloudBank(device)])
   function buffer(data: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: GPUBufferUsageFlags) {
@@ -52,6 +54,8 @@ async function start() {
   const vb = buffer(vertices, GPUBufferUsage.VERTEX),
     ib = buffer(indices, GPUBufferUsage.INDEX)
   const nprCount = indices.length - nprStart
+  const gardenVisible = stage === 0 || stage >= 4
+  const nprLimit = gardenVisible ? nprCount : gardenStart - nprStart
   const uniforms = buffer(new Float32Array(64), GPUBufferUsage.UNIFORM)
   const buffers: GPUVertexBufferLayout[] = [
     {
@@ -199,7 +203,9 @@ async function start() {
   reset()
   let elapsed = 0,
     dusk = location.hash !== '#day',
-    paused = matchMedia('(prefers-reduced-motion: reduce)').matches
+    paused =
+      new URLSearchParams(location.search).has('freeze') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
   const clamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' })
   let bloom: GPUTexture, brightGroup: GPUBindGroup
   let msaa: GPUTexture | undefined, depth: GPUTexture, color: GPUTexture, postGroup: GPUBindGroup
@@ -223,7 +229,7 @@ async function start() {
     data.set(vp)
     data.set(mat4.inverse(vp), 16)
     data.set(eye, 48)
-    data.set([w, h, elapsed, Number(dusk), Number(lowPower)], 56)
+    data.set([w, h, elapsed, Number(dusk), Number(lowPower), stage], 56)
     device.queue.writeBuffer(uniforms, 0, data)
     const cmd = device.createCommandEncoder()
     function draw(
@@ -286,7 +292,7 @@ async function start() {
       colorAttachments: [output],
       depthStencilAttachment: depthAttachment,
     })
-    draw(pass, meshPipe, meshGroup, nprCount)
+    draw(pass, meshPipe, meshGroup, nprLimit)
     pass.setPipeline(skyPipe)
     pass.setBindGroup(0, skyGroup)
     pass.draw(3)

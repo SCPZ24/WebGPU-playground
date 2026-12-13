@@ -53,7 +53,10 @@ async function main() {
     texture(leaves),
     texture(flowers),
   ])
-  const uniform = device.createBuffer({ size: 160, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  const params = new URLSearchParams(location.search)
+  const stage = Number(params.get('stage') ?? 0)
+  const frozen = params.has('freeze')
+  const uniform = device.createBuffer({ size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
   const shadowSampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', compare: 'less-equal' })
   const shadowMap = device
@@ -156,10 +159,11 @@ async function main() {
     proj[8] = ((center - 672) * 2) / width
     proj[9] = 1 - 1000 / height
     const light = mat4.lookAt([48, -118, 184], [10, 0, 20], [0, 0, 1])
-    const data = new Float32Array(40)
+    const data = new Float32Array(44)
     data.set(mat4.multiply(proj, look))
     data.set([w, h, width, height, center - width / 2, 1000 - height], 16)
     data.set(mat4.multiply(mat4.ortho(-70, 70, -70, 70, 1, 400), light), 24)
+    data[40] = stage
     queue.writeBuffer(uniform, 0, data)
   }
   const cache: GPUTexture[] = []
@@ -230,9 +234,11 @@ async function main() {
       pass.setPipeline(paint)
       pass.setBindGroup(0, facadeGroup)
       cafe.draw(pass, false, true)
-      pass.setPipeline(glass)
-      pass.setBindGroup(0, glassGroup)
-      cafe.draw(pass, true)
+      if (stage !== 1) {
+        pass.setPipeline(glass)
+        pass.setBindGroup(0, glassGroup)
+        cafe.draw(pass, true)
+      }
       pass.end()
       fullscreen(encoder, ping, horizontal, bind(horizontal, sampler, scene))
       fullscreen(encoder, bloom, vertical, bind(vertical, sampler, ping))
@@ -258,7 +264,7 @@ async function main() {
     phase = Math.min(1, Math.max(0, phase + ((night ? 1 : -1) * (t - last)) / 650))
     last = t
     clock[0] = phase * phase * (3 - 2 * phase)
-    clock[1] = t * 0.001
+    clock[1] = frozen ? 0 : t * 0.001
     queue.writeBuffer(uniform, 22 * 4, clock)
     const encoder = device.createCommandEncoder()
     fullscreen(encoder, context!.getCurrentTexture().createView(), final, finalGroup)

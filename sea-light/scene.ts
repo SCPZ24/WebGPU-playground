@@ -107,6 +107,7 @@ export async function loadScene(device: GPUDevice) {
     }),
   )
   const opaque: Batch[] = [],
+    schoolsBatch: Batch[] = [],
     fins: Batch[] = []
   const cells = new Int32Array(96 * 144 * 96)
   // x,y as fractions of the frame, depth, in-plane angle, width/height/depth, variant
@@ -185,11 +186,11 @@ export async function loadScene(device: GPUDevice) {
     if (rock) {
       const lod = cluster(v, faces, cells)
       opaque.push(batch(device, lod.v, lod.faces, cliffs[id - 11]))
-    } else if (small) opaque.push(batch(device, v, faces, schools))
+    } else if (small) schoolsBatch.push(batch(device, v, faces, schools))
     else
       (id === 1 || id === 3 ? opaque : fins).push(
         batch(device, v, faces, [[-0.075, -0.055, 1, 0.23, 1.07, 1.07, 1.07, 0]]),
       )
   }
-  return { opaque, fins, images }
+  return { opaque, schools: schoolsBatch, fins, images }
 }

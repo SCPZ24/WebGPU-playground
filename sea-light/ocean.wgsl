@@ -1,6 +1,6 @@
 struct Frame {
   resolution: vec2f, time: f32, aspect: f32,
-  look: vec2f, sun: vec2f,
+  look: vec2f, sun: vec2f, stage: f32,
 }
 @group(0) @binding(0) var<uniform> f: Frame;
 @group(0) @binding(1) var repeatS: sampler;
@@ -81,9 +81,12 @@ fn surface(p:vec2f, base:vec3f) -> vec3f {
 }
 @fragment fn sky(@builtin(position) pos:vec4f) -> @location(0) vec4f {
   let p=screen(pos.xy);
+  if(f.stage>.5 && f.stage<2.5) {
+    return vec4f(mix(vec3f(.92,.92,.92),vec3f(.43,.46,.51),smoothstep(-.48,.48,p.y)),1.);
+  }
   var c=ocean(p);
   let plane=p+vec2f(0.,f.look.y*.44);
-  if(plane.y>-.02) { c=surface(p,c); }
+  if((f.stage<.5 || f.stage>3.5) && plane.y>-.02) { c=surface(p,c); }
   return vec4f(c,1.);
 }
 
@@ -153,10 +156,12 @@ fn reef(v:Vary, n:vec3f, p:vec2f) -> vec3f {
   let shine=smoothstep(.62,.69,nl)*(.35+.5*noise(q*13.));
   var c=mix(shadow,diffuse,smoothstep(.17,.21,nl)*ao);
   c+=vec3f(.12,.54,.44)*shine*ao;
-  let pool=q*vec2f(8.,20.)+v.local.z*4.;
-  let lines=noise2(pool+noise2(pool*.84+f.time*.14)+f.time*.065);
-  let lace=fall(.085,.008,abs(lines.x-.47))*smoothstep(.36,.68,lines.y);
-  c+=vec3f(.24,.77,.67)*lace*smoothstep(.27,.62,nl)*ao;
+  if(f.stage<.5 || f.stage>3.5) {
+    let pool=q*vec2f(8.,20.)+v.local.z*4.;
+    let lines=noise2(pool+noise2(pool*.84+f.time*.14)+f.time*.065);
+    let lace=fall(.085,.008,abs(lines.x-.47))*smoothstep(.36,.68,lines.y);
+    c+=vec3f(.24,.77,.67)*lace*smoothstep(.27,.62,nl)*ao;
+  }
   c*=.84+.28*a+.24*b;
   return mix(c,ocean(p),smoothstep(1.,7.3,v.depth)*.87)+lightField(p)*.13;
 }
@@ -218,9 +223,11 @@ fn wrasse(v:Vary, n:vec3f, id:i32) -> vec4f {
   c=mix(c,vec3f(.94,.67,.65)+n.y*.16,belly);
   c=mix(c,vec3f(.43,.28,.47),smoothstep(.35,.95,edge)*fall(-.2,-.65,nl));
   c+=scales(h,nl,band);
-  let water=noise2(h*vec2f(21.,34.)+noise2(h*15.+f.time*.16)+f.time*.115);
-  let caustic=fall(.088,.02,abs(water.x-.56))*smoothstep(.34,.66,water.y);
-  c+=caustic*band*vec3f(.36,.29,.166);
+  if(f.stage<.5 || f.stage>3.5) {
+    let water=noise2(h*vec2f(21.,34.)+noise2(h*15.+f.time*.16)+f.time*.115);
+    let caustic=fall(.088,.02,abs(water.x-.56))*smoothstep(.34,.66,water.y);
+    c+=caustic*band*vec3f(.36,.29,.166);
+  }
   let mottles=noise(h*vec2f(140.,200.));
   c+=vec3f(1.,.84,.31)*smoothstep(.46,.87,edge)*smoothstep(-.2,.6,nl);
   c+=vec3f(.7,.61,.36)*smoothstep(.74,.82,mottles)*smoothstep(.24,.65,nl);
@@ -244,6 +251,38 @@ fn wrasse(v:Vary, n:vec3f, id:i32) -> vec4f {
   let p=screen(v.pos.xy);
   let id=i32(round(v.extra.w));
   let n=normalize(v.n);
+  if(f.stage>.5 && f.stage<2.5) {
+    let thinFin=id<7 && id!=1 && id!=3;
+    let nf=select(n,vec3f(n.x,n.y,-abs(n.z)),thinFin);
+    let key=normalize(vec3f(.42,.62,-.66));
+    let ndl=max(dot(nf,key),0.);
+    let rim=smoothstep(.55,.95,1.-abs(nf.z))*(.4+.6*max(nf.y,0.));
+    if(f.stage<1.5) {
+      var clay=vec3f(.86,.855,.84)*(.22+.78*ndl)+vec3f(.10,.105,.12)*max(nf.y,0.)+vec3f(.20,.195,.19)*rim;
+      if(id>=11) { clay=mix(clay,vec3f(.68,.70,.73),smoothstep(1.8,7.8,v.depth)*.36); }
+      return vec4f(clay,1.);
+    }
+    var base=vec3f(.5);
+    if(id<7) {
+      let tex=textureSampleLevel(fishTex,repeatS,v.extra.xy,0.).rgb;
+      if(thinFin) {
+        base=mix(vec3f(.72,.16,.14),vec3f(1.,.54,.16),smoothstep(.04,.82,v.extra.z));
+      } else if(id==3) {
+        let d=length((v.local.xy-vec2f(.18155,.0084))/.0116);
+        base=mix(vec3f(.08,.05,.12),mix(vec3f(.34,.15,.10),vec3f(1.,.58,.12),smoothstep(.65,.84,d)),smoothstep(.54,.68,d));
+      } else {
+        base=mix(vec3f(.64,.15,.20)+.22*tex,vec3f(1.,.54,.15),smoothstep(.20,.78,tex.r));
+        base=mix(base,vec3f(.90,.67,.65),smoothstep(.028,.069,-v.local.y));
+      }
+    } else {
+      let q=v.local.xy+v.local.z*vec2f(.2,.32);
+      let brush=textureSampleLevel(paintTex,repeatS,q*vec2f(1.,2.),0.).rgb;
+      base=(vec3f(.18,.32,.44)+brush*vec3f(.13,.17,.13))*(.55+.45*v.extra.z);
+    }
+    var lit=base*(vec3f(.44,.45,.49)+vec3f(.58,.56,.52)*ndl)+base*vec3f(.08,.10,.16)*max(nf.y,0.)+base*.09*rim;
+    if(id>=11) { lit=mix(lit,vec3f(.64,.67,.71),smoothstep(1.8,7.8,v.depth)*.32); }
+    return vec4f(lit,1.);
+  }
   if(id<7) {return wrasse(v,n,id);}
   if(id==20) {
     let flash=smoothstep(.42,.89,sin(v.depth*53.+f.time*1.9));

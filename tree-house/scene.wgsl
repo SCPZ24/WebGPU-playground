@@ -88,6 +88,21 @@ fn daylight(f:Vertex, id:i32, surface:i32, c:vec3f, lit:f32, rim:f32) -> vec3f {
   if (g.original>0.) {return vec4f(c,1./f.clip.w);}
   let p=f.p;
   if (p.x < -.29 && p.y < -.32 && id==0) {discard;} // satellite panel behind the island
+  let staged=g.stage>.5;
+  if (staged && g.stage<2.5) {
+    let Nf=select(-N,N,dot(N,V)>=0.);
+    let studioKey=normalize(vec3f(.62,.64,-.45));
+    let ndl=max(dot(Nf,studioKey),0.);
+    if (g.stage<1.5) {
+      let rim=smoothstep(.55,.95,1.-abs(dot(Nf,V)))*(.4+.6*max(Nf.y,0.));
+      let clay=vec3f(.86,.855,.84)*(.22+.78*ndl)+vec3f(.10,.105,.12)*max(Nf.y,0.)+vec3f(.20,.195,.19)*rim;
+      return vec4f(clay,1./f.clip.w);
+    }
+    let rim=smoothstep(.66,.96,1.-abs(dot(Nf,V)));
+    let base=select(c,clamp(c,vec3f(0.),vec3f(1.)),id>0);
+    let flatLit=base*(vec3f(.45,.46,.50)+vec3f(.57,.55,.51)*ndl)+base*vec3f(.08,.10,.16)*max(Nf.y,0.)+base*.08*rim;
+    return vec4f(flatLit,1./f.clip.w);
+  }
   let nl=abs(dot(N,g.key));
   // A thicker shadow bias lets the painted clapboards read as one wall
   // rather than outlining every stroke in white under the high sun.
@@ -125,7 +140,9 @@ fn daylight(f:Vertex, id:i32, surface:i32, c:vec3f, lit:f32, rim:f32) -> vec3f {
     if (id==17) {col=vec3f(3.6,1.26,.25);}
   }
   // Peach light scattered up from the cloud deck, strongest at the tip.
-  col+=vec3f(.145,.078,.126)*smoothstep(.19,1.56,-p.y);
+  if (!staged || g.stage>3.5) {
+    col+=vec3f(.145,.078,.126)*smoothstep(.19,1.56,-p.y);
+  }
   return vec4f(col,1./f.clip.w);
 }
 

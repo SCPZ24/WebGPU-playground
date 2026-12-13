@@ -114,7 +114,7 @@ fn atmosphere(p:vec2f,r:f32,glow:f32) -> vec3f {
   c=mix(c,vec3f(.012,.024,.21),smoothstep(.146,.293,y));
   c+=vec3f(.24,.15,.092)*glow;
   c=mix(c,vec3f(.472,.354,.68),smoothstep(.38,1.6,r)*(1.-smoothstep(-.09,.094,y))*.78);
-  if (y>.067) {
+  if (y>.067 && (g.stage<.5 || g.stage>3.5)) {
     let twinkle=stars(p,31.)+stars(p,89.)*.61;
     c+=twinkle*smoothstep(.068,.235,y)+meteor(p);
   }
@@ -124,6 +124,9 @@ fn atmosphere(p:vec2f,r:f32,glow:f32) -> vec3f {
 @fragment fn sky(f: Screen) -> @location(0) vec4f {
   if (g.original>0.) {return vec4f(.48,.52,.59,20);}
   let d=normalize(f.ray);
+  if (g.stage>.5 && g.stage<2.5) {
+    return vec4f(mix(vec3f(.92,.92,.92),vec3f(.43,.46,.51),smoothstep(-.45,.55,d.y)),20.);
+  }
   let r=distance(g.sun,d);
   let y=asin(d.y);
   let theta=g.yaw-atan2(-d.x,-d.z);
@@ -135,30 +138,32 @@ fn atmosphere(p:vec2f,r:f32,glow:f32) -> vec3f {
   // Successively smaller banks fill the valley at the horizon.
   let air=select(mix(vec3f(.626,.483,.744),vec3f(1.,.616,.47),exp(-r*1.45)),vec3f(.744,.906,1.03),noon);
   c=mix(c,air,.76*smoothstep(.04,.1,-y));
-  for (var i=0; i<2; i++) {
-    let k=select(3.,7.4,i==0);
-    let farUV=vec2f(uv.x*k+.212,clamp((y+.053)*k+.64,.003,.998));
-    let b=bank(farUV);
-    let shade=select(vec3f(.46,.4,.7),vec3f(.48,.684,.9),noon);
-    let white=select(vec3f(1.09,.735,.56),vec3f(1.157,1.158,1.144),noon);
-    let tint=mix(shade,white,smoothstep(.18,.93,b.r));
-    let fog=exp(-abs(y+.056)*13.);
-    let color=mix(tint,air,.47+.4*fog)+select(vec3f(.48,.212,.103),vec3f(.16,.133,.055),noon)*glow;
-    c=mix(c,color,b.a*smoothstep(.027,.07,-y));
-  }
-  let q=bank(uv);
-  let tint=cloudColor(q.rgb/max(.001,q.a),y,r);
-  let mist=.29*exp(-abs(y+.075)*14.)*(1.-smoothstep(.06,.33,q.b));
-  c=mix(c,mix(tint,air,mist),q.a);
-  if (y < -.235) {
-    // Below the horizon transition from cylindrical to a downward projection.
-    let s=vec2f(sin(g.yaw),cos(g.yaw));
-    let top=vec2f(dot(d.xz,s),dot(d.xz,vec2f(s.y,-s.x)));
-    let low=textureSampleLevel(floorMap,repeat,.5+top*.116/max(-d.y,.236),i32(g.noon),0.);
-    let deck=cloudColor(low.rgb,-.31,r);
-    let base=select(deck*vec3f(.75,.84,.96)+vec3f(.024,.04,.125),deck+vec3f(.063,.074,.081),noon);
-    let valley=1.-smoothstep(.04,.33,q.r);
-    c=mix(c,base,smoothstep(.235,.46,-y+valley*.061));
+  if (g.stage<.5 || g.stage>3.5) {
+    for (var i=0; i<2; i++) {
+      let k=select(3.,7.4,i==0);
+      let farUV=vec2f(uv.x*k+.212,clamp((y+.053)*k+.64,.003,.998));
+      let b=bank(farUV);
+      let shade=select(vec3f(.46,.4,.7),vec3f(.48,.684,.9),noon);
+      let white=select(vec3f(1.09,.735,.56),vec3f(1.157,1.158,1.144),noon);
+      let tint=mix(shade,white,smoothstep(.18,.93,b.r));
+      let fog=exp(-abs(y+.056)*13.);
+      let color=mix(tint,air,.47+.4*fog)+select(vec3f(.48,.212,.103),vec3f(.16,.133,.055),noon)*glow;
+      c=mix(c,color,b.a*smoothstep(.027,.07,-y));
+    }
+    let q=bank(uv);
+    let tint=cloudColor(q.rgb/max(.001,q.a),y,r);
+    let mist=.29*exp(-abs(y+.075)*14.)*(1.-smoothstep(.06,.33,q.b));
+    c=mix(c,mix(tint,air,mist),q.a);
+    if (y < -.235) {
+      // Below the horizon transition from cylindrical to a downward projection.
+      let s=vec2f(sin(g.yaw),cos(g.yaw));
+      let top=vec2f(dot(d.xz,s),dot(d.xz,vec2f(s.y,-s.x)));
+      let low=textureSampleLevel(floorMap,repeat,.5+top*.116/max(-d.y,.236),i32(g.noon),0.);
+      let deck=cloudColor(low.rgb,-.31,r);
+      let base=select(deck*vec3f(.75,.84,.96)+vec3f(.024,.04,.125),deck+vec3f(.063,.074,.081),noon);
+      let valley=1.-smoothstep(.04,.33,q.r);
+      c=mix(c,base,smoothstep(.235,.46,-y+valley*.061));
+    }
   }
   if (noon) {
     c+=vec3f(.935,.933,1.)*(.345*exp(-13.*r)+.743*exp(-54.*r));

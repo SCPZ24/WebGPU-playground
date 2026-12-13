@@ -92,7 +92,7 @@ fn glare(uv:vec2f,aspect:vec2f,jitter:f32) -> vec3f {
   let uv=f.uv;
   let size=vec2f(textureDimensions(image));
   let s=textureSampleLevel(image,linear,uv,0.);
-  if (g.original>0.) {return vec4f(s.rgb,1.);}
+  if (g.original>0. || (g.stage>.5 && g.stage<4.5)) {return vec4f(s.rgb,1.);}
   let rand=fract(52.982*fract(dot(f.clip.xy,vec2f(.06711056,.00583715))));
   var c=s.rgb;
   if (s.a<17.) { c*=1.-ink(uv,1./size,s.a); }

@@ -6,6 +6,7 @@ struct Frame {
   sun: vec4f,
   size: vec4f, // render width, height, seconds, dusk flag
   lowPower: f32,
+  stage: f32, // 0 = final, 1..5 = documentary build-up
 }
 @group(0) @binding(0) var<uniform> u: Frame;
 @group(0) @binding(1) var atlas: texture_2d_array<f32>;
@@ -162,11 +163,21 @@ fn brickwork(p:vec3f)->vec3f {
   let m = i.id;
   let dx=dpdx(i.uv);
   let dy=dpdy(i.uv);
+  let staged=u.stage>.5;
+  if (staged && u.stage<1.5) {
+    // Stage 1: untextured clay under a neutral studio key, no post.
+    let key=normalize(vec3f(-.42,.60,.72));
+    let ndl=max(dot(n,key),0.);
+    let rim=smoothstep(.55,.95,1.-abs(dot(n,view)))*(.4+.6*max(n.y,0.));
+    return vec4f(vec3f(.86,.855,.84)*(.20+.80*ndl)+vec3f(.11,.115,.13)*max(n.y,0.)+vec3f(.22,.215,.21)*rim,dist);
+  }
   var c: vec3f;
+  var base=vec3f(0.);
   if (m>=64u) {
-    c=plant(m,i.uv,p);
+    base=plant(m,i.uv,p);
+    c=base;
   } else {
-    var base = pigment(m,i.uv,dx,dy);
+    base = pigment(m,i.uv,dx,dy);
     let hero=m>=22u;
     let shade = sunlight(p,n);
     let ndl = dot(n,u.sun.xyz);
@@ -203,9 +214,17 @@ fn brickwork(p:vec3f)->vec3f {
       }
     }
   }
+  if (staged && u.stage<2.5) {
+    // Stage 2: illustration palette, lit as plain surfaces under the same key.
+    let key=normalize(vec3f(-.42,.60,.72));
+    let ndl=max(dot(n,key),0.);
+    let rim=smoothstep(.66,.96,1.-abs(dot(n,view)));
+    c = base*(vec3f(.40,.41,.45)+vec3f(.62,.60,.55)*ndl) + base*vec3f(.10,.13,.20)*max(n.y,0.) + base*.10*rim;
+  }
   let haze = 1.-exp(-max(0.,dist-3.55)*.052);
-  c = mix(c,vec3f(.48,.77,1.),haze);
-  if (u.size.w>.5) {
+  let hazed = select(haze,0.,staged && u.stage<3.5);
+  c = mix(c,vec3f(.48,.77,1.),hazed);
+  if (u.size.w>.5 && (!staged || u.stage>2.5)) {
     let l=dot(c,vec3f(.29,.61,.1));
     let sunlit=smoothstep(.47,1.,l);
     let night=c*vec3f(.73,.57,.78)+vec3f(.034,.004,.055);
@@ -229,6 +248,10 @@ fn ray(pixel:vec2f) -> vec3f {
 const SUNSET=vec2f(-.351,.195);
 @fragment fn skyFS(@builtin(position) screen:vec4f) -> @location(0) vec4f {
   let r = ray(screen.xy);
+  if (u.stage>.5 && u.stage<2.5) {
+    let g=smoothstep(-.5,.8,r.y);
+    return vec4f(mix(vec3f(.92,.92,.92),vec3f(.43,.46,.51),g),64.);
+  }
   let q = vec2f(atan2(r.x,-r.z),asin(r.y));
   let x = q.x;
   let y = q.y;
@@ -237,7 +260,7 @@ const SUNSET=vec2f(-.351,.195);
   let cirrus = fbm(vec2f(x*6.,(y+x*.19)*68.+noise(q*5.)*4.));
   c += vec3f(.29,.2,.15)*smoothstep(.52,.92,cirrus)*smoothstep(.1,.36,y);
   let uv = (q+vec2f(1.15+.012*sin(.037*u.size.z),.12))/vec2f(2.,.8);
-  let cloud = textureSampleLevel(clouds,linearSampler,uv,0.)*smoothstep(.0,.065,min(.5-abs(uv.x-.5),.5-abs(uv.y-.5)));
+  let cloud = select(textureSampleLevel(clouds,linearSampler,uv,0.),vec4f(0.),u.stage>.5 && u.stage<3.5)*smoothstep(.0,.065,min(.5-abs(uv.x-.5),.5-abs(uv.y-.5)));
   let dusk=u.size.w>.5;
   let sunPos=SUNSET;
   let sl=length(q-sunPos);
@@ -303,11 +326,13 @@ fn depth(px:vec2f)->f32 {
   let uv = px/u.size.xy;
   let current = textureLoad(scene,vec2i(px),0);
   var c=current.rgb;
+  let finished = u.stage<.5 || u.stage>4.5;
+  if (!finished && u.stage<2.5) {return vec4f(c,1.);}
   let z=abs(current.w);
   let hero=current.w<0.;
   let scale = max(1.,u.size.y/750.);
   // Narrow colored ink line on characters; wider, softer contact darkening.
-  if (z<8.) {
+  if (finished && z<8.) {
     var ink=0.;
     var occ=0.;
     let taps = select(12, 6, u.lowPower > .5);
@@ -328,13 +353,13 @@ fn depth(px:vec2f)->f32 {
       c=mix(c,vec3f(.06,.04,.12),clamp(ink*.21,0.,.78)*(1.-.82*level));
     }
   }
-  let b=glow(uv);
+  let b=select(vec3f(0.),glow(uv),finished);
   let aspect=u.size.x/u.size.y;
   let dusk=u.size.w>.5;
-  c += b*select(vec3f(.195,.156,.125),vec3f(.41,.21,.135),dusk)*(1.-.75*min(c,vec3f(1.)));
+  c += select(vec3f(0.),b,finished)*select(vec3f(.195,.156,.125),vec3f(.41,.21,.135),dusk)*(1.-.75*min(c,vec3f(1.)));
   let vignette=1.-.32*dot(uv-.5,uv-.5);
-  c*=vignette;
-  if (dusk) {
+  c*=select(1.,vignette,finished);
+  if (finished && dusk) {
     let r=ray(px);
     let p=vec2f(atan2(r.x,-r.z),asin(r.y))-SUNSET;
     let glint=exp(-abs(p.x)*10.-abs(p.y)*370.);
@@ -347,16 +372,16 @@ fn depth(px:vec2f)->f32 {
     let ghost=length(p-1.89*offset);
     c+=vec3f(.09,.071,.145)*(1.-smoothstep(.016,.02,ghost))*exp(-length(offset)*3.);
     c+=vec3f(.056,.075,.045)*(1.-smoothstep(.003,.006,length(p-2.65*offset)));
-  } else {
+  } else if (finished) {
     let fromSun = (uv-.5)*vec2f(aspect,1.)+vec2f(max(.82,.56*aspect),.58);
     let falloff = exp(-dot(fromSun,fromSun)*1.97);
     let angle = atan2(fromSun.y,fromSun.x);
     let shafts = .13*noise(vec2f(30.*angle,.9))+.065*noise(vec2f(97.*angle,.6));
     c+=vec3f(1.,.89,.74)*falloff*(.17+shafts)*(1.-.61*min(c,vec3f(1.)));
   }
-  c=mix(c,vec3f(dot(c,vec3f(.24,.66,.1))),-.062);
+  c=mix(c,vec3f(dot(c,vec3f(.24,.66,.1))),select(0.,-.062,finished));
   // Gentle highlight shoulder prevents the cloud faces clipping to a white patch.
   let x=max(vec3f(0.),c-.88);
-  c=min(vec3f(.88),c)+.12*(1.-exp(-x*8.3));
-  return vec4f(c+.014*(hash(px)-.5),1.);
+  c=min(vec3f(.88),c)+.12*(1.-exp(-x*8.3))*select(0.,1.,finished);
+  return vec4f(c+select(0.,.014,finished)*(hash(px)-.5),1.);
 }

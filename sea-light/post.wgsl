@@ -1,7 +1,7 @@
 @group(0) @binding(0) var linear: sampler;
 @group(0) @binding(1) var src: texture_2d<f32>;
 @group(0) @binding(2) var bloom: texture_2d<f32>;
-@group(0) @binding(3) var<uniform> frame: array<vec4f,2>;
+@group(0) @binding(3) var<uniform> frame: array<vec4f,3>;
 struct Quad { @builtin(position) pos:vec4f, @location(0) uv:vec2f }
 @vertex fn quad(@builtin(vertex_index) index:u32) -> Quad {
   let xy=vec2f(f32((index<<1u)&2u),f32(index&2u));
@@ -41,6 +41,7 @@ fn lens(p:vec2f) -> vec3f {
 }
 @fragment fn finish(q:Quad) -> @location(0) vec4f {
   let uv=q.uv;
+  if(frame[2].x>.5 && frame[2].x<4.5) { return vec4f(tap(uv),1.); }
   let r=uv-.5;
   let radius=dot(r,r);
   let coc=smoothstep(.165,.47,radius);

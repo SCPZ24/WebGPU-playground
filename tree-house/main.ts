@@ -15,9 +15,11 @@ function fail(error: unknown) {
   message.textContent = String(error)
 }
 
+const params = new URLSearchParams(location.search)
+const stage = Number(params.get('stage') ?? 0)
 const home = { yaw: 1.035, pitch: .018, distance: 5.94 }
 const view = {...home}
-let paused = matchMedia('(prefers-reduced-motion: reduce)').matches
+let paused = params.has('freeze') || matchMedia('(prefers-reduced-motion: reduce)').matches
 let original = false, dirty = true, noon = false
 function toggleTime() {
   noon = !noon
@@ -106,7 +108,7 @@ async function start() {
   const duskKey = polar(home.yaw+Math.PI-1.21,.34,1)
   const noonKey = polar(home.yaw+1.02,1.025,1)
   const u = new Float32Array(64)
-  u[59]=home.yaw
+  u[59]=home.yaw; u[62]=stage
   let shadowNoon: boolean | undefined
   function updateLight(portrait:number, halfViewHeight:number) {
     // Keep the noon sun in the upper sky as the vertical field widens on phones.
@@ -151,23 +153,24 @@ async function start() {
     u.set(vp); u.set(mat4.inverse(vp),16); u.set(eye,48); u[51]=time; u[55]=Number(original)
     device.queue.writeBuffer(uniform,0,u)
     const cmd = device.createCommandEncoder()
+    const hideGarden = stage>=1 && stage<=3
     // Reuse the static depth texture. A time switch only needs one new shadow pass.
     if (shadowNoon!==noon) {
       const shadow=cmd.beginRenderPass({colorAttachments:[],depthStencilAttachment:{
         view:sunlight.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store',
       }})
-      shadow.setPipeline(depth); shadow.setBindGroup(0,shadowGroup); draw(shadow); shadow.end()
+      shadow.setPipeline(depth); shadow.setBindGroup(0,shadowGroup); draw(shadow,hideGarden); shadow.end()
       shadowNoon=noon
     }
     const scene=cmd.beginRenderPass({colorAttachments:[{view:targets[0].createView(),resolveTarget:targets[2].createView(),loadOp:'clear',storeOp:'discard'}],
       depthStencilAttachment:{view:targets[1].createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'}})
-    scene.setPipeline(paint); scene.setBindGroup(0,modelGroup); draw(scene,original)
+    scene.setPipeline(paint); scene.setBindGroup(0,modelGroup); draw(scene,original || hideGarden)
     scene.setPipeline(sky); scene.setBindGroup(0,skyGroup); scene.draw(3)
-    if (!original && !noon) {
+    if (!original && !noon && (stage===0 || stage>=4)) {
       scene.setPipeline(sparks); scene.setBindGroup(0,sparkGroup); scene.draw(6,186)
     }
     scene.end()
-    if (!original) {
+    if (!original && (stage===0 || stage>=5)) {
       filters.forEach((bindings,i)=>{
         const filter=cmd.beginRenderPass({colorAttachments:[{view:targets[i+3].createView(),loadOp:'clear',storeOp:'store'}]})
         filter.setPipeline(i===0?bright:blur); filter.setBindGroup(0,bindings); filter.draw(3); filter.end()
@@ -178,7 +181,7 @@ async function start() {
     device.queue.submit([cmd.finish()])
   }
   message.hidden=true
-  timeButton.hidden=false
+  timeButton.hidden=stage>0
   requestAnimationFrame(frame)
 }
 start().catch(fail)

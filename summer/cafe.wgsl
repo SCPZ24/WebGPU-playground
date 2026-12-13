@@ -51,8 +51,25 @@ fn lamp(p:vec3f) -> f32 {
   let p=in.world;
   let n=normalize(in.normal);
   let q=design(in.clip.xy/frame.screen);
+  let staged=frame.stage>.5;
+  let view=normalize(vec3f(102.2,-18.7,6.)-p);
+  if staged && frame.stage<1.5 {
+    let key=normalize(vec3f(.62,-.42,.66));
+    let ndl=max(dot(n,key),0.);
+    let rim=smoothstep(.55,.95,1.-abs(dot(n,view)))*(.4+.6*max(n.z,0.));
+    return vec4f(vec3f(.86,.855,.84)*(.22+.78*ndl)+vec3f(.10,.105,.12)*max(n.z,0.)+vec3f(.20,.195,.19)*rim,1.);
+  }
+  if staged && frame.stage<2.5 {
+    var base=select(textureSampleLevel(maps,linear,in.uv,in.id/8u,0.).rgb,vec3f(.95,.92,.82),in.id>=32u);
+    if material==5u && in.id<32u {base=vec3f(.19,.145,.18);}
+    let key=normalize(vec3f(.62,-.42,.66));
+    let ndl=max(dot(n,key),0.);
+    let rim=smoothstep(.66,.96,1.-abs(dot(n,view)));
+    let c=base*(vec3f(.44,.45,.49)+vec3f(.58,.56,.52)*ndl)+base*vec3f(.08,.10,.16)*max(n.z,0.)+base*.08*rim;
+    return vec4f(c,1.);
+  }
   if in.id>=32u {return vec4f(mix(vec3f(1.09,1.02,.84),vec3f(.24,.046,.024),frame.night),1.);}
-  if p.y>82. && textureSampleLevel(trees,linear,atlas(q),0.).a>.38 {discard;}
+  if (!staged || frame.stage>3.5) && p.y>82. && textureSampleLevel(trees,linear,atlas(q),0.).a>.38 {discard;}
   var base=textureSampleLevel(maps,linear,in.uv,in.id/8u,0.).rgb;
   if material==5u {base=vec3f(.19,.145,.18);}
   let y=dot(base,vec3f(.24,.64,.12));
@@ -72,7 +89,8 @@ fn lamp(p:vec3f) -> f32 {
     let canopy=textureSampleLevel(foliage,linear,uv,0.).a;
     let dap=fbm(q*.019+vec2f(4,8));
     let crown=textureSampleLevel(foliage,linear,crownUV((q-vec2f(411,431))*1.49),0.).a;
-    let dapple=smoothstep(.39,.86,canopy+crown*.7+dap*.52)*smoothstep(471.,489.,q.y);
+    var dapple=smoothstep(.39,.86,canopy+crown*.7+dap*.52)*smoothstep(471.,489.,q.y);
+    if staged && frame.stage<3.5 {dapple=0.;}
     let sunlit=shadow*diffuse*(1.-dapple);
     let ambient=vec3f(.50,.59,.84)+vec3f(.13,.135,.14)*n.z+vec3f(.055,.02,.005)*(1.-smoothstep(11.,38.,p.z));
     let sky=vec3f(.017,.047,.134)+vec3f(.03,.055,.087)*max(n.z,0.);
@@ -110,8 +128,10 @@ fn lamp(p:vec3f) -> f32 {
 }
 
 @fragment fn glass(in:Vertex) -> @location(0) vec4f {
+  if frame.stage>1.5 && frame.stage<2.5 {return vec4f(.85,.88,.92,.08);}
   let q=design(in.clip.xy/frame.screen);
-  let reflection=textureSampleLevel(foliage,linear,crownUV(vec2f(760.-q.x,965.-q.y)*1.7),0.).a;
+  var reflection=textureSampleLevel(foliage,linear,crownUV(vec2f(760.-q.x,965.-q.y)*1.7),0.).a;
+  if frame.stage>2.5 && frame.stage<3.5 {reflection=0.;}
   let streak=smoothstep(.82,.87,fract((q.x+q.y*.39)*.009));
   if frame.night>0. {return vec4f(.19,.36,.71,.033+.017*streak);}
   let color=mix(vec3f(.26,.66,1.),vec3f(.046,.29,.35),reflection);

@@ -211,11 +211,13 @@ export async function loadScene(device: GPUDevice) {
   shared.forEach(append)
   const originalCount = indices.length
   styled.forEach(append)
+  const gardenStart = indices.length
   const shadowCount = garden(vertices, indices) - nprStart
   const scene = {
     vertices: new Float32Array(vertices),
     indices: new Uint32Array(indices),
     nprStart,
+    gardenStart,
     originalCount,
     shadowCount,
     atlas: await textures,

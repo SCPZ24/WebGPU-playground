@@ -8,6 +8,7 @@ struct Frame {
   night: f32,
   time: f32,
   lightVP: mat4x4f,
+  stage: f32,
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var linear: sampler;

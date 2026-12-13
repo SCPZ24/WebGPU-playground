@@ -37,7 +37,9 @@ async function start() {
     const errors = info.messages.filter((m) => m.type === 'error')
     if (errors.length) throw Error(errors.map((m) => `${mod.label} ${m.lineNum}: ${m.message}`).join('\n'))
   }
-  const frame = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  const params = new URLSearchParams(location.search)
+  const stage = Number(params.get('stage') ?? 0)
+  const frame = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const rand = randomSequence(934)
   const noise = device.createTexture({
     size: [256, 256],
@@ -166,7 +168,7 @@ async function start() {
   let target: ReturnType<typeof targets> | undefined
   let time = 0,
     prev = 0,
-    paused = matchMedia('(prefers-reduced-motion: reduce)').matches,
+    paused = params.has('freeze') || matchMedia('(prefers-reduced-motion: reduce)').matches,
     dirty = true
   let dx = 0,
     dy = 0,
@@ -197,7 +199,7 @@ async function start() {
   window.onresize = () => {
     dirty = true
   }
-  const parameters = new Float32Array(8)
+  const parameters = new Float32Array(12)
   function draw(now: number) {
     if (stopped) return
     requestAnimationFrame(draw)
@@ -219,7 +221,7 @@ async function start() {
       canvas.height = h
       target = targets(w, h)
     }
-    parameters.set([w, h, time, w / h, dx, dy, (0.17 * w) / h - dx, 0.39 - dy])
+    parameters.set([w, h, time, w / h, dx, dy, (0.17 * w) / h - dx, 0.39 - dy, stage])
     device.queue.writeBuffer(frame, 0, parameters)
     const enc = device.createCommandEncoder()
     const pass = enc.beginRenderPass({
@@ -244,10 +246,15 @@ async function start() {
       }
     }
     drawBatches(solid, scene.opaque)
-    drawBatches(plants, [flora])
-    drawBatches(thin, scene.fins)
-    pass.setPipeline(particles)
-    pass.draw(6, 1820)
+    if (stage === 0 || stage >= 4) {
+      drawBatches(solid, scene.schools)
+      drawBatches(plants, [flora])
+    }
+    drawBatches(stage === 1 || stage === 2 ? solid : thin, scene.fins)
+    if (stage === 0 || stage >= 4) {
+      pass.setPipeline(particles)
+      pass.draw(6, 1820)
+    }
     pass.end()
     function process(pipe: GPURenderPipeline, group: GPUBindGroup, view: GPUTextureView) {
       const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] })
@@ -256,7 +263,9 @@ async function start() {
       pass.draw(3)
       pass.end()
     }
-    for (let i = 0; i < levels; i++) process(i ? down : bright, target.steps[i], target.mips[i])
+    if (stage === 0 || stage >= 5) {
+      for (let i = 0; i < levels; i++) process(i ? down : bright, target.steps[i], target.mips[i])
+    }
     process(composite, target.output, ctx.getCurrentTexture().createView())
     device.queue.submit([enc.finish()])
   }

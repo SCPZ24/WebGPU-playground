@@ -2,7 +2,7 @@
 
 # 盛夏 · Caffè Bernini
 
-用支持 WebGPU 的浏览器打开 [本机 Vite 页面](http://localhost:5190/summer/)。按 **T** 或在触屏上轻点画面，在正午与星夜之间切换。相机固定，换景约 0.65 秒。
+用支持 WebGPU 的浏览器打开 [本机 Vite 页面](http://localhost:5190/summer/)。按 **T** 或在触屏上轻点画面，在正午与星夜之间切换。相机固定，换景约 0.65 秒。`?stage=1..5&freeze` 固定机位逐步开启白模、底色、打光、环境、后期；`stage` 为空即成品。
 
 [正午大图](previews/noon.webp) · [星夜大图](previews/night.webp) · [从初版到定稿](previews/iterations.webp)
 

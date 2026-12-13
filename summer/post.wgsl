@@ -65,6 +65,12 @@ fn contrail(p:vec2f) -> vec3f {
 
 @fragment fn finish(@builtin(position) pos:vec4f) -> @location(0) vec4f {
   let uv=pos.xy/frame.screen;
+  let staged=frame.stage>.5;
+  if staged && frame.stage<3.5 {
+    let dayScene=textureSampleLevel(image,linear,uv,0.).rgb;
+    let nightScene=textureSampleLevel(starscape,linear,uv,0.).rgb;
+    return vec4f(mix(dayScene,nightScene,frame.night),1.);
+  }
   let p=design(uv);
   var c=vec3f(0);
   let t=frame.time;
@@ -73,6 +79,15 @@ fn contrail(p:vec2f) -> vec3f {
   let upper=vec2f(uv.x*frame.extent.x,uv.y*frame.extent.y)*(1600./clamp(frame.extent.x,1100.,2050.));
   let leaves=textureSampleLevel(branch,linear,crownUV(upper+local*1.7),0.);
   let bush=textureSampleLevel(flowers,linear,(p+vec2f(480,-768)+local*.74)/vec2f(2560,256),0.);
+  if staged && frame.stage<4.5 {
+    var dayEnv=textureSampleLevel(image,linear,uv,0.).rgb;
+    dayEnv=mix(dayEnv,bush.rgb,bush.a);
+    dayEnv=mix(dayEnv,leaves.rgb,leaves.a);
+    var nightEnv=textureSampleLevel(starscape,linear,uv,0.).rgb;
+    nightEnv=mix(nightEnv,bush.rgb*vec3f(.35,.33,.53)+vec3f(.015,.012,.047),bush.a);
+    nightEnv=mix(nightEnv,leaves.rgb*vec3f(.07,.15,.33)+vec3f(.004,.007,.026),leaves.a);
+    return vec4f(mix(dayEnv,nightEnv,frame.night),1.);
+  }
   if frame.night>0. {
     let scene=textureSampleLevel(starscape,linear,uv,0.);
     let blur=textureSampleLevel(nightGlow,linear,uv,0.).rgb;
