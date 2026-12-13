@@ -1,3 +1,4 @@
+import { loadPackedScene } from '../packed-scene'
 // Narrow reader for the tightly packed Blender export in this directory.
 type View = { byteOffset?: number; byteLength: number }
 type Accessor = { bufferView: number; componentType: number; count: number; min: number[]; max: number[] }
@@ -75,15 +76,11 @@ function cluster(v: Float32Array, indices: Uint32Array, cells: Int32Array) {
 }
 
 export async function loadScene(device: GPUDevice) {
-  const response = await fetch(new URL('./gold-splash_screen.glb', import.meta.url))
-  if (!response.ok) throw Error(`GLB: ${response.status}`)
-  const file = await response.arrayBuffer(),
-    header = new Uint32Array(file, 0, 5)
-  if (header[0] !== 0x46546c67) throw Error('未找到 gold-splash_screen.glb')
-  const glb: Scene = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 20, header[3])))
+  const { doc, bytes: file, bin } = await loadPackedScene()
+  const glb: Scene = doc
   function bytes(index: number) {
     const b = glb.bufferViews[index]
-    return new Uint8Array(file, 28 + header[3] + (b.byteOffset ?? 0), b.byteLength)
+    return new Uint8Array(file, bin + (b.byteOffset ?? 0), b.byteLength)
   }
   function values(i: number) {
     const a = glb.accessors[i],
@@ -93,7 +90,7 @@ export async function loadScene(device: GPUDevice) {
   }
   const images = await Promise.all(
     glb.images.map(async (img) => {
-      const bitmap = await createImageBitmap(new Blob([bytes(img.bufferView)], { type: 'image/png' }), {
+      const bitmap = await createImageBitmap(new Blob([bytes(img.bufferView)], { type: 'image/webp' }), {
         colorSpaceConversion: 'none',
       })
       const tex = device.createTexture({

@@ -1,3 +1,5 @@
+> **发布方式已更新**：`index.html` + `assets/` 可直接用于 GitHub Pages，运行不再依赖 GLB。开发入口为 `source.html`。重建与部署详见 [PAGES.md](../PAGES.md)。下文保留原制作记录。
+
 # 云上人家 · WebGPU NPR
 
 [实机演示](http://localhost:5190/tree-house/) · [同机位基础色对照](previews/base.webp) · [模型署名与许可](author.md)

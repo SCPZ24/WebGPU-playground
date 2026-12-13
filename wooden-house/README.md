@@ -1,3 +1,5 @@
+> **发布方式已更新**：`index.html` + `assets/` 可直接用于 GitHub Pages，运行不再依赖 GLB。开发入口为 `source.html`。重建与部署详见 [PAGES.md](../PAGES.md)。下文保留原制作记录。
+
 # 风过桥畔 · WebGPU NPR
 
 ![黄昏截图](previews/dusk.webp)

@@ -1,3 +1,5 @@
+> **发布方式已更新**：`index.html` + `assets/` 可直接用于 GitHub Pages，运行不再依赖 GLB。开发入口为 `source.html`。重建与部署详见 [PAGES.md](../PAGES.md)。下文保留原制作记录。
+
 # 盛夏 · Caffè Bernini
 
 用支持 WebGPU 的浏览器打开 [本机 Vite 页面](http://localhost:5190/summer/)。按 **T** 或在触屏上轻点画面，在正午与星夜之间切换。相机固定，换景约 0.65 秒。

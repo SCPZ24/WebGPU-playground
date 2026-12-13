@@ -5,38 +5,11 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#052454" />
     <title>海光 · Sea Light</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        overflow: hidden;
-        background: #031432;
-        color: #cffaff;
-      }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100dvh;
-        touch-action: none;
-      }
-      output {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        font: 14px/1.7 system-ui;
-        letter-spacing: 0.12em;
-        white-space: pre-wrap;
-        padding: 8vw;
-      }
-      output:empty {
-        display: none;
-      }
-    </style>
+    <style>html,body{color:#cffaff;background:#031432;margin:0;overflow:hidden}canvas{touch-action:none;width:100vw;height:100dvh;display:block}output{letter-spacing:.12em;white-space:pre-wrap;place-items:center;padding:8vw;font:14px/1.7 system-ui;display:grid;position:fixed;inset:0}output:empty{display:none}</style>
+    <script type="module" crossorigin src="./assets/app.js"></script>
   </head>
   <body>
     <canvas aria-label="海光，水下的金色隆头鱼。拖动改变视角，双击复位，空格暂停。"></canvas>
     <output>正在载入海光…</output>
-    <script type="module" src="./main.ts"></script>
   </body>
 </html>

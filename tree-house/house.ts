@@ -1,4 +1,5 @@
 import { garden } from './garden'
+import { loadPackedScene } from '../packed-scene'
 
 // Layout specific to WON's Feather export: all meshes share the same rotation.
 interface Scene {
@@ -17,17 +18,13 @@ export const vertexLayout: GPUVertexBufferLayout = {
 }
 
 export async function loadHouse(device: GPUDevice) {
-  const response = await fetch(new URL('./fire_in_the_sky.glb', import.meta.url))
-  if (!response.ok) throw Error(`GLB: ${response.status}`)
-  const bytes = await response.arrayBuffer()
-  const header = new Uint32Array(bytes,0,5)
-  if (header[0] !== 0x46546c67) throw Error('未找到 fire_in_the_sky.glb')
-  const scene: Scene = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,header[3])))
+  const { doc, bytes, bin } = await loadPackedScene()
+  const scene: Scene = doc
   const parts = scene.meshes.flatMap(m => m.primitives)
   const count = (i: number) => scene.accessors[i].count
   function offset(i: number) {
     const a = scene.accessors[i]
-    return 28 + header[3] + (scene.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0)
+    return bin + (scene.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0)
   }
   const vertices = parts.reduce((n,p) => n + count(p.attributes.POSITION),0)
   const indices = parts.reduce((n,p) => n + count(p.indices),0)

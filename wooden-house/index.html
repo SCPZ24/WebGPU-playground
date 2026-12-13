@@ -4,57 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>风过桥畔 · WebGPU</title>
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: linear-gradient(#1265bf, #90e2fb 70%, #fff9de);
-        font: 14px system-ui;
-        color: white;
-      }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100dvh;
-        touch-action: none;
-        cursor: grab;
-      }
-      canvas:active {
-        cursor: grabbing;
-      }
-      #toast {
-        position: fixed;
-        right: 16px;
-        bottom: max(16px, env(safe-area-inset-bottom));
-        padding: 7px 13px;
-        border-radius: 999px;
-        background: rgb(16 24 50 / 76%);
-        backdrop-filter: blur(8px);
-        font-size: 12px;
-        letter-spacing: 0.06em;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.25s;
-      }
-      #toast[data-show] {
-        opacity: 1;
-      }
-      #status {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        pointer-events: none;
-        letter-spacing: 0.16em;
-        text-shadow: 0 1px 6px #175282;
-        text-align: center;
-        white-space: pre-wrap;
-        padding: 2em;
-        overflow-wrap: anywhere;
-      }
-    </style>
+    <style>*{box-sizing:border-box}body{color:#fff;background:linear-gradient(#1265bf,#90e2fb 70%,#fff9de);margin:0;font:14px system-ui}canvas{touch-action:none;cursor:grab;width:100vw;height:100dvh;display:block}canvas:active{cursor:grabbing}#toast{right:16px;bottom:max(16px, env(safe-area-inset-bottom));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);letter-spacing:.06em;pointer-events:none;opacity:0;background:#101832c2;border-radius:999px;padding:7px 13px;font-size:12px;transition:opacity .25s;position:fixed}#toast[data-show]{opacity:1}#status{pointer-events:none;letter-spacing:.16em;text-shadow:0 1px 6px #175282;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;place-items:center;padding:2em;display:grid;position:fixed;inset:0}</style>
+    <script type="module" crossorigin src="./assets/app.js"></script>
   </head>
   <body>
     <canvas
@@ -62,6 +13,5 @@
     ></canvas>
     <div id="status" role="status">正在绘制夏日光影…</div>
     <aside id="toast" aria-live="polite"></aside>
-    <script type="module" src="./main.ts"></script>
   </body>
 </html>

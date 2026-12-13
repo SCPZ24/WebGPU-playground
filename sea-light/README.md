@@ -1,3 +1,5 @@
+> **发布方式已更新**：`index.html` + `assets/` 可直接用于 GitHub Pages，运行不再依赖 GLB。开发入口为 `source.html`。重建与部署详见 [PAGES.md](../PAGES.md)。下文保留原制作记录。
+
 # 海光 · Sea Light
 
 用原生 WebGPU 和 WGSL 渲染的水下动画镜头。上级 Vite 服务运行时打开 [localhost:5190/sea-light/](http://localhost:5190/sea-light/)。请保留本目录的 `gold-splash_screen.glb`（约 85 MiB，上级 `.gitignore` 已排除 GLB）。不需要安装额外的依赖。

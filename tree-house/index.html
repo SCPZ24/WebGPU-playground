@@ -7,24 +7,8 @@
   <meta name="description" content="WebGPU NPR study. Adapted model: ...Fire in the sky by WON, CC BY 4.0. New lighting, shading, plants and sky; rear panel masked.">
   <link rel="author" href="https://sketchfab.com/3d-models/fire-in-the-sky-06d903f5dc5245699adf38192f77fbb6">
   <link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
-  <style>
-    html, body, canvas { margin:0; width:100%; height:100%; overflow:hidden; display:block }
-    body { background:linear-gradient(#0f2358,#365fa7 45%,#ffab84 76%,#68477e); color:white; font:14px system-ui }
-    canvas { touch-action:none; cursor:grab }
-    canvas:active { cursor:grabbing }
-    output { position:fixed; inset:48% 8% auto; text-align:center; letter-spacing:.16em; text-shadow:0 1px 6px #14254e }
-    #time {
-      position:fixed; right:max(20px,env(safe-area-inset-right)); bottom:max(20px,env(safe-area-inset-bottom));
-      padding:10px 12px; border-radius:24px; cursor:pointer; color:white;
-      border:1px solid #ffffff52; background:#12244966; backdrop-filter:blur(12px);
-      box-shadow:0 2px 12px #0b204727; transition:background .2s;
-    }
-    #time:not([hidden]) { display:flex; align-items:center; gap:9px }
-    #time:hover, #time:focus-visible { background:#122449b3 }
-    #time:focus-visible { outline:2px solid white; outline-offset:3px }
-    #time kbd { font:600 12px/19px system-ui; width:19px; border:1px solid #ffffff85; border-radius:5px }
-    #time[aria-pressed=false] .sunset, #time[aria-pressed=true] .sun { display:none }
-  </style>
+  <style>html,body,canvas{width:100%;height:100%;margin:0;display:block;overflow:hidden}body{color:#fff;background:linear-gradient(#0f2358,#365fa7 45%,#ffab84 76%,#68477e);font:14px system-ui}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}output{text-align:center;letter-spacing:.16em;text-shadow:0 1px 6px #14254e;position:fixed;inset:48% 8% auto}#time{right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));cursor:pointer;color:#fff;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);background:#12244966;border:1px solid #ffffff52;border-radius:24px;padding:10px 12px;transition:background .2s;position:fixed;box-shadow:0 2px 12px #0b204727}#time:not([hidden]){align-items:center;gap:9px;display:flex}#time:hover,#time:focus-visible{background:#122449b3}#time:focus-visible{outline-offset:3px;outline:2px solid #fff}#time kbd{border:1px solid #ffffff85;border-radius:5px;width:19px;font:600 12px/19px system-ui}#time[aria-pressed=false] .sunset,#time[aria-pressed=true] .sun{display:none}</style>
+  <script type="module" crossorigin src="./assets/app.js"></script>
 </head>
 <body>
   <canvas aria-label="云上人家。拖动环绕，滚轮缩放，双击复位，空格暂停，T 切换正午与黄昏，B 对比原始模型。"></canvas>
@@ -40,6 +24,5 @@
   </button>
   <output>正在绘制云上人家…</output>
   <!-- ...Fire in the sky by WON (CC BY 4.0). See author.md for credits & changes. -->
-  <script type="module" src="./main.ts"></script>
 </body>
 </html>

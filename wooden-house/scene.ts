@@ -1,3 +1,4 @@
+import { loadPackedScene } from '../packed-scene'
 import { garden } from './garden'
 import { mat4, vec3, type Mat4 } from 'wgpu-matrix'
 
@@ -39,22 +40,14 @@ interface Model {
 // This Blender export contains very large strand meshes, rig helpers, and offline
 // volume boxes. Read just the static illustration layers, retaining the real UVs.
 export async function loadScene(device: GPUDevice) {
-  const url = './blender-5.3-splash.glb'
-  let complete: ArrayBuffer | undefined
+  const packed = await loadPackedScene()
+  let complete: ArrayBuffer | undefined = packed.bytes
+  const glb: Model = packed.doc
+  const bin = packed.bin
   async function range(lo: number, hi: number) {
-    if (complete) return complete.slice(lo, hi)
-    const response = await fetch(url, { headers: { Range: `bytes=${lo}-${hi - 1}` } })
-    if (!response.ok) throw Error(`${url}: HTTP ${response.status}`)
-    const data = await response.arrayBuffer()
-    if (response.status === 206) return data
-    complete = data
-    return data.slice(lo, hi)
+    if (!complete) throw Error('Packed scene data already released')
+    return complete.slice(lo, hi)
   }
-  const header = new DataView(await range(0, 20))
-  if (header.getUint32(0, true) !== 0x46546c67) throw Error(`未找到有效的 ${url}`)
-  const end = 20 + header.getUint32(12, true)
-  const glb: Model = JSON.parse(new TextDecoder().decode(await range(20, end)))
-  const bin = end + 8
   for (const view of glb.bufferViews) view.byteOffset ??= 0
   // [original-only | shared | NPR-only | garden] gives both modes a single
   // contiguous draw without duplicating the main character and bridge meshes.

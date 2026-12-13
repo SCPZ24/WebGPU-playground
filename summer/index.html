@@ -4,31 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>盛夏 · Caffè Bernini</title>
-    <style>
-      html,
-      body,
-      canvas {
-        width: 100%;
-        height: 100%;
-        margin: 0;
-        display: block;
-        overflow: hidden;
-        background: #091734;
-        color: #fff;
-      }
-      #status {
-        position: fixed;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        white-space: pre-wrap;
-        font: 14px system-ui;
-      }
-    </style>
+    <style>html,body,canvas{color:#fff;background:#091734;width:100%;height:100%;margin:0;display:block;overflow:hidden}#status{white-space:pre-wrap;place-items:center;font:14px system-ui;display:grid;position:fixed;inset:0}</style>
+    <script type="module" crossorigin src="./assets/app.js"></script>
   </head>
   <body>
     <canvas aria-label="盛夏的咖啡厅，按 T 切换正午与星夜"></canvas>
     <div id="status">Caffè Bernini …</div>
-    <script type="module" src="./main.ts"></script>
   </body>
 </html>

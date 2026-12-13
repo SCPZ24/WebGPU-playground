@@ -1,5 +1,5 @@
 // Caffè Bernini by Jellepostma, CC BY 4.0. See author.md.
-import model from './caffe_bernini.glb?url'
+import { loadPackedScene } from '../packed-scene'
 
 interface Primitive {
   attributes: Record<'POSITION' | 'NORMAL' | 'TEXCOORD_0', number>
@@ -17,12 +17,8 @@ interface Document {
 // All meshes share the same root transform. Keep the author's Z-up coordinates
 // and use the GLB's tightly packed attribute streams directly in WebGPU.
 export async function loadCafe(device: GPUDevice) {
-  const response = await fetch(model)
-  if (!response.ok) throw Error(`GLB: ${response.status}`)
-  const bytes = await response.arrayBuffer()
-  const length = new DataView(bytes).getUint32(12, true)
-  const doc: Document = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, length)))
-  const bin = 28 + length
+  const {doc: document, bytes, bin} = await loadPackedScene()
+  const doc: Document = document
   const offset = (index: number) => {
     const a = doc.accessors[index]
     return (doc.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0)
