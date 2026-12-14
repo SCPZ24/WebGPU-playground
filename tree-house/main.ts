@@ -19,6 +19,8 @@ const params = new URLSearchParams(location.search)
 const stage = Number(params.get('stage') ?? 0)
 const home = { yaw: 1.035, pitch: .018, distance: 5.94 }
 const view = {...home}
+const arrowKeys = new Set<string>()
+let velYaw = 0, velPitch = 0, velZoom = 0
 let paused = params.has('freeze') || matchMedia('(prefers-reduced-motion: reduce)').matches
 let original = false, dirty = true, noon = false
 function toggleTime() {
@@ -32,29 +34,40 @@ timeButton.onclick = e => {
   toggleTime()
   if (e.detail > 0) timeButton.blur() // keep Space bound to pause after a pointer click
 }
-function reset() { Object.assign(view,home); dirty = true }
+function reset() { Object.assign(view,home); velYaw = 0; velPitch = 0; velZoom = 0; dirty = true }
 const clamp = (x:number, lo:number, hi:number) => Math.min(hi,Math.max(lo,x))
 canvas.onpointerdown = e => canvas.setPointerCapture(e.pointerId)
 canvas.onpointermove = e => {
   if (!canvas.hasPointerCapture(e.pointerId)) return
+  velYaw = 0; velPitch = 0
   view.yaw -= e.movementX*.005
   view.pitch = clamp(view.pitch+e.movementY*.004,-.75,.95)
   dirty = true
 }
 canvas.onwheel = e => {
   e.preventDefault()
-  view.distance = clamp(view.distance*Math.exp(.001*(e.deltaMode?e.deltaY*16:e.deltaY)),2.2,10)
-  dirty = true
+  const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY
+  velZoom = clamp(velZoom + delta * .0035, -1.2, 1.2)
 }
 canvas.ondblclick = reset
+const arrows = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'])
 window.onkeydown = e => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (arrows.has(e.code)) {
+    e.preventDefault()
+    arrowKeys.add(e.code)
+    return
+  }
+  if (e.repeat) return
   if (e.code==='KeyR') reset()
   if (e.code==='KeyB') original = !original
   if (e.code==='KeyT') toggleTime()
   if (e.code==='Space' && e.target!==timeButton) paused = !paused
   dirty = true
 }
+window.onkeyup = e => { arrowKeys.delete(e.code) }
+window.onblur = () => { arrowKeys.clear() }
+document.addEventListener('visibilitychange', () => { if (document.hidden) arrowKeys.clear() })
 
 async function start() {
   const adapter = await navigator.gpu?.requestAdapter()
@@ -122,9 +135,32 @@ async function start() {
   }
 
   let targets: GPUTexture[] = [], postGroup: GPUBindGroup, filters: GPUBindGroup[]
-  let last = 0, time = 0
+  let last = 0, camLast = 0, time = 0
   function frame(now:number) {
     requestAnimationFrame(frame)
+    const camDt = camLast ? Math.min(.05, Math.max(0, (now - camLast) * .001)) : 0
+    camLast = now
+    const inputX = Number(arrowKeys.has('ArrowRight')) - Number(arrowKeys.has('ArrowLeft'))
+    const inputY = Number(arrowKeys.has('ArrowUp')) - Number(arrowKeys.has('ArrowDown'))
+    if (inputX || inputY || Math.abs(velYaw) > 1e-4 || Math.abs(velPitch) > 1e-4 || Math.abs(velZoom) > 1e-4) {
+      const blend = 1 - Math.exp(-camDt * 3.5)
+      velYaw += (inputX * .17 - velYaw) * blend
+      velPitch += (inputY * .11 - velPitch) * blend
+      if (!inputX && Math.abs(velYaw) < 1e-4) velYaw = 0
+      if (!inputY && Math.abs(velPitch) < 1e-4) velPitch = 0
+      view.yaw += velYaw * camDt
+      const nextPitch = clamp(view.pitch + velPitch * camDt, -.75, .95)
+      if (nextPitch === -.75 || nextPitch === .95) velPitch = 0
+      view.pitch = nextPitch
+      if (Math.abs(velZoom) > 1e-4) {
+        const nextDist = clamp(view.distance * Math.exp(velZoom * camDt), 2.2, 10)
+        if (nextDist === 2.2 || nextDist === 10) velZoom = 0
+        view.distance = nextDist
+        velZoom *= Math.exp(-camDt * 4.5)
+        if (Math.abs(velZoom) < 1e-4) velZoom = 0
+      }
+      dirty = true
+    }
     const scale = Math.min(devicePixelRatio,2400/Math.max(innerWidth,innerHeight))
     const w = Math.max(1,Math.round(innerWidth*scale)), h = Math.max(1,Math.round(innerHeight*scale))
     // One MSAA color/depth pair, one resolved HDR image and three glow levels.

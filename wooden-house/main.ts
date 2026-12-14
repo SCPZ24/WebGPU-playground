@@ -195,10 +195,18 @@ async function start() {
   data.set(light, 32)
   data.set(sun, 52)
   let yaw: number, pitch: number, distance: number
+  let velYaw = 0,
+    velPitch = 0,
+    velZoom = 0
+  const arrowKeys = new Set<string>()
+  const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
   function reset() {
     yaw = 0.268
     pitch = -0.14
     distance = 2.81
+    velYaw = 0
+    velPitch = 0
+    velZoom = 0
   }
   reset()
   let elapsed = 0,
@@ -365,15 +373,27 @@ async function start() {
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId)
   canvas.onpointermove = (e) => {
     if (!canvas.hasPointerCapture(e.pointerId)) return
+    velYaw = 0
+    velPitch = 0
     // This is an open film set, not a closed environment.
     yaw = Math.min(0.76, Math.max(0.04, yaw - e.movementX * 0.002))
     pitch = Math.min(0.045, Math.max(-0.32, pitch + e.movementY * 0.002))
     invalidate()
   }
+  function isCameraIdle() {
+    return (
+      !arrowKeys.size &&
+      Math.abs(velYaw) <= 1e-4 &&
+      Math.abs(velPitch) <= 1e-4 &&
+      Math.abs(velZoom) <= 1e-4
+    )
+  }
   canvas.onwheel = (e) => {
     e.preventDefault()
-    distance = Math.max(1.1, Math.min(3.72, distance * Math.exp(e.deltaY * 0.001)))
-    invalidate()
+    if (isCameraIdle()) camLast = performance.now()
+    const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY
+    velZoom = Math.max(-1.2, Math.min(1.2, velZoom + delta * 0.0035))
+    schedule()
   }
   canvas.ondblclick = () => {
     reset()
@@ -385,7 +405,15 @@ async function start() {
     invalidate()
   }
   window.onkeydown = (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (arrows.has(e.code)) {
+      e.preventDefault()
+      if (isCameraIdle()) camLast = performance.now()
+      arrowKeys.add(e.code)
+      schedule()
+      return
+    }
+    if (e.repeat) return
     if (e.code === 'Space') {
       e.preventDefault()
       paused = !paused
@@ -404,9 +432,16 @@ async function start() {
     else return
     invalidate()
   }
+  window.onkeyup = (e) => {
+    arrowKeys.delete(e.code)
+  }
+  window.onblur = () => {
+    arrowKeys.clear()
+  }
   let requested = false,
     dirty = false,
-    last = performance.now()
+    last = performance.now(),
+    camLast = last
   function invalidate() {
     dirty = true
     schedule()
@@ -420,6 +455,36 @@ async function start() {
   function frame(now: number) {
     requested = false
     if (stopped || document.hidden) return
+    const camDt = Math.min(0.05, Math.max(0, (now - camLast) / 1000))
+    camLast = now
+    const inputX = Number(arrowKeys.has('ArrowRight')) - Number(arrowKeys.has('ArrowLeft'))
+    const inputY = Number(arrowKeys.has('ArrowUp')) - Number(arrowKeys.has('ArrowDown'))
+    let moving = false
+    if (inputX || inputY || Math.abs(velYaw) > 1e-4 || Math.abs(velPitch) > 1e-4 || Math.abs(velZoom) > 1e-4) {
+      const blend = 1 - Math.exp(-camDt * 3.5)
+      velYaw += (inputX * 0.095 - velYaw) * blend
+      velPitch += (inputY * 0.064 - velPitch) * blend
+      if (!inputX && Math.abs(velYaw) < 1e-4) velYaw = 0
+      if (!inputY && Math.abs(velPitch) < 1e-4) velPitch = 0
+      const nextYaw = Math.min(0.76, Math.max(0.04, yaw + velYaw * camDt))
+      const nextPitch = Math.min(0.045, Math.max(-0.32, pitch + velPitch * camDt))
+      if (nextYaw === 0.04 || nextYaw === 0.76) velYaw = 0
+      if (nextPitch === -0.32 || nextPitch === 0.045) velPitch = 0
+      let nextDistance = distance
+      if (Math.abs(velZoom) > 1e-4) {
+        nextDistance = Math.max(1.1, Math.min(3.72, distance * Math.exp(velZoom * camDt)))
+        if (nextDistance === 1.1 || nextDistance === 3.72) velZoom = 0
+        velZoom *= Math.exp(-camDt * 4.5)
+        if (Math.abs(velZoom) < 1e-4) velZoom = 0
+      }
+      if (nextYaw !== yaw || nextPitch !== pitch || nextDistance !== distance) {
+        yaw = nextYaw
+        pitch = nextPitch
+        distance = nextDistance
+        dirty = true
+      }
+      moving = !isCameraIdle()
+    }
     const playing = !paused && !original
     const interval = 1000 / (lowPower ? 15 : 30)
     if (dirty || (playing && now - last >= interval - 1)) {
@@ -428,13 +493,16 @@ async function start() {
       render()
       dirty = false
     }
-    if (playing) schedule()
+    if (playing || moving) schedule()
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      last = performance.now()
-      invalidate()
+    if (document.hidden) {
+      arrowKeys.clear()
+      return
     }
+    last = performance.now()
+    camLast = last
+    invalidate()
   })
   resize()
   if (!stopped) status.textContent = ''

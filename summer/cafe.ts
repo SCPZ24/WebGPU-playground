@@ -61,13 +61,23 @@ export async function loadCafe(device: GPUDevice) {
     }
     const ix = new Uint32Array(mapped, offset(p.indices), doc.accessors[p.indices].count)
     for (let i = 0; i < ix.length; i += 3) {
-      const j = ix[i] * 3
-      const x = v[j],
-        y = v[j + 1],
-        z = v[j + 2]
+      const a = ix[i] * 3,
+        b = ix[i + 1] * 3,
+        c = ix[i + 2] * 3
+      const x = v[a],
+        y = v[a + 1],
+        z = v[a + 2]
       const road = z < 14 && (x > 59.5 || (x > 29 && y > 22) || (x > 39 && y < 17))
       const topiary = x < 19.1 && y < -33.8 && z < 21
-      if (road || topiary) ix.fill(0, i, i + 3)
+      const mx = (x + v[b] + v[c]) / 3,
+        my = (y + v[b + 1] + v[c + 1]) / 3,
+        mz = (z + v[b + 2] + v[c + 2]) / 3
+      const dx = mx - 57.435,
+        dy = my - 19.44
+      const r = Math.hypot(dx, dy)
+      const ang = Math.atan2(dy, dx)
+      const poleText = mz > 18.5 && mz < 27.6 && ang > -1.25 && ang < -0.45 && r > 1.735 && r < 1.88
+      if (road || topiary || poleText) ix.fill(0, i, i + 3)
     }
   }
   buffer.unmap()
